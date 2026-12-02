@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimalist open book icon in eye-care cream & warm bronze -->
+    <path
+        android:fillColor="#C49A6C"
+        android:pathData="M54,34 C46,30 36,30 28,33 L28,72 C36,69 46,69 54,73 C62,69 72,69 80,72 L80,33 C72,30 62,30 54,34 Z" />
+    <path
+        android:fillColor="#F4EFE6"
+        android:pathData="M52,38 C45,35 37,35 32,37.2 L32,67.5 C37,65.5 45,65.5 52,68.5 Z" />
+    <path
+        android:fillColor="#EAE3D5"
+        android:pathData="M56,38 C63,35 71,35 76,37.2 L76,67.5 C71,65.5 63,65.5 56,68.5 Z" />
+</vector>

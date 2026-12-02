@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Eye-care Cream window background (strictly no pure #FFFFFF anywhere) -->
+    <style name="Theme.Knyhochyt" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/knyhochyt_window_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

@@ -1,0 +1,43 @@
+# Built application files
+*.apk
+*.aab
+*.ap_
+*.dex
+apk/
+
+# Files for the ART/Dalvik VM
+*.class
+
+# Java / Kotlin / Gradle build artifacts
+build/
+app/build/
+.gradle/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local configuration & signing secrets (NEVER commit)
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+
+# IDE files
+.idea/
+*.iml
+*.ipr
+*.iws
+.navigation/
+.vscode/
+
+# Local prototyping & scratch assets
+/screenshots/
+android_ui_ux.tsx
+
+# OS metadata
+.DS_Store
+Thumbs.db
+desktop.ini

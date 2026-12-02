@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Книгочит</string>
+
+    <!-- Library -->
+    <string name="library_title">Бібліотека</string>
+    <string name="library_search_hint">Назва або автор…</string>
+    <string name="library_tab_reading">Читаю</string>
+    <string name="library_tab_new">Не розпочаті</string>
+    <string name="library_tab_finished">Прочитані</string>
+    <string name="library_status_new">Нова</string>
+    <string name="library_status_finished">Прочитано</string>
+    <string name="library_empty_settings_hint">Книги можна додати в налаштуваннях</string>
+    <string name="library_empty_reading">На полиці «Читаю» поки немає книг.</string>
+    <string name="library_empty_new">Тут з\'являться книги, які ви ще не відкривали</string>
+    <string name="library_empty_finished">Поки немає прочитаних книг.</string>
+    <string name="library_empty_custom">На цій полиці поки немає книг. Затисніть книгу, щоб додати її сюди.</string>
+    <string name="library_search_no_results">За вашим запитом книг не знайдено.</string>
+    <string name="library_add_book">Додати книгу</string>
+    <string name="library_continue_fab">Продовжити</string>
+    <string name="book_details_read">Читати</string>
+    <string name="book_details_continue">Читати далі</string>
+    <string name="book_details_close">Закрити</string>
+    <string name="book_details_pages_fmt">%1$d стор.</string>
+    <string name="book_details_move_to">Перемістити в…</string>
+    <string name="book_details_create_tab">Створити вкладку</string>
+    <string name="cd_file_info">Інформація про файл</string>
+    <string name="file_info_dialog_title">Інформація про файл</string>
+    <string name="file_info_name">Назва файлу</string>
+    <string name="file_info_format">Формат</string>
+    <string name="file_info_size">Розмір</string>
+    <string name="file_info_path">Розташування</string>
+    <string name="file_info_modified">Дата зміни</string>
+    <string name="file_info_internal_storage">Внутрішнє сховище застосунку</string>
+    <string name="cd_create_custom_tab">Створити вкладку</string>
+    <string name="custom_tab_create_title">Нова вкладка</string>
+    <string name="custom_tab_rename_title">Перейменувати вкладку</string>
+    <string name="custom_tab_name_hint">Назва вкладки</string>
+    <string name="custom_tab_create_confirm">Створити</string>
+    <string name="custom_tab_rename_confirm">Зберегти</string>
+    <string name="custom_tab_action_rename">Перейменувати</string>
+    <string name="custom_tab_action_delete">Видалити</string>
+    <string name="custom_tab_delete_note">Книги залишаться у бібліотеці — видалиться лише вкладка.</string>
+    <string name="custom_tab_exists_error">Вкладка з такою назвою вже існує</string>
+    <string name="cd_remove_book">Прибрати книгу з бібліотеки</string>
+    <string name="remove_book_dialog_title">Прибрати книгу з бібліотеки?</string>
+    <string name="remove_book_dialog_body">Книгу буде прибрано з Книгочита, але сам файл залишиться на пристрої.</string>
+    <string name="remove_book_confirm">Прибрати</string>
+    <string name="library_books_count_fmt">%1$d кн. · %2$d%%</string>
+    <string name="cd_search_library">Пошук по бібліотеці</string>
+    <string name="cd_open_settings">Налаштування застосунку</string>
+    <string name="cd_clear_search">Очистити пошук</string>
+    <string name="cd_continue_reading">Продовжити читання: %1$s</string>
+
+    <!-- First-launch folder onboarding -->
+    <string name="onboarding_title">Де шукати книги</string>
+    <string name="onboarding_body">Додайте файли вручну, оберіть папку або проскануйте пристрій, щоб Книгочит наповнив полиці. Папку завжди можна змінити в налаштуваннях.</string>
+    <string name="onboarding_pick_folder">Обрати папку</string>
+
+    <!-- Reader -->
+    <string name="reader_return_to_page_fmt">Повернутися на стор. %1$d</string>
+    <string name="reader_chapter_fallback_fmt">Розділ %1$d</string>
+    <string name="reader_footer_progress_fmt">Стор. %1$d з %2$d · %3$d%%</string>
+    <string name="reader_footer_pages_fmt">Стор. %1$d / %2$d</string>
+    <string name="reader_footer_chapter_and_total_fmt">Стор. %1$d/%2$d · %3$d</string>
+    <string name="reader_toc_title">Зміст</string>
+    <string name="reader_toc_subtitle_fmt">%1$s · %2$s</string>
+    <string name="toc_pages_range_fmt">Сторінки розділу: %1$d–%2$d</string>
+    <string name="toc_single_page_fmt">Сторінка розділу: %1$d</string>
+    <string name="toc_pdf_pages_range_fmt">Сторінки %1$d–%2$d</string>
+    <string name="toc_pdf_single_page_fmt">Сторінка %1$d</string>
+    <string name="reader_search_hint_fmt">Пошук у «%1$s»…</string>
+    <string name="reader_quick_search">Швидкий пошук:</string>
+    <string name="reader_search_prompt">Введіть слово або оберіть підказку вище, щоб знайти згадки в тексті книги.</string>
+    <string name="reader_search_no_results_fmt">За запитом «%1$s» збігів не знайдено.</string>
+    <string name="reader_search_found_fmt">Знайдено згадок: %1$d</string>
+    <string name="reader_search_page_fmt">стор. %1$d</string>
+    <string name="reader_text_appearance_title">Вигляд тексту</string>
+    <string name="cd_prev_chapter">Попередній розділ</string>
+    <string name="cd_next_chapter">Наступний розділ</string>
+    <string name="cd_search_book">Пошук у книзі</string>
+    <string name="cd_toc">Зміст</string>
+    <string name="cd_reader_settings">Вигляд тексту</string>
+    <string name="cd_close">Закрити</string>
+    <string name="cd_back_to_reading">Повернутися до читання</string>
+    <string name="cd_decrease_font">Зменшити шрифт</string>
+    <string name="cd_increase_font">Збільшити шрифт</string>
+
+    <!-- Plurals -->
+    <plurals name="books_found_count">
+        <item quantity="one">Знайдено %d книгу</item>
+        <item quantity="few">Знайдено %d книги</item>
+        <item quantity="many">Знайдено %d книг</item>
+        <item quantity="other">Знайдено %d книг</item>
+    </plurals>
+
+    <plurals name="chapters_count">
+        <item quantity="one">%d розділ</item>
+        <item quantity="few">%d розділи</item>
+        <item quantity="many">%d розділів</item>
+        <item quantity="other">%d розділів</item>
+    </plurals>
+
+    <!-- Settings -->
+    <string name="settings_title">Налаштування</string>
+    <string name="settings_section_reader">Читання</string>
+    <string name="settings_section_interface">Інтерфейс</string>
+    <string name="settings_section_app_ui_theme">Тема застосунку</string>
+    <string name="settings_section_library_ui">Вигляд бібліотеки</string>
+    <string name="settings_section_controls">Гортання та керування</string>
+    <string name="settings_section_directory">Папка з книгами</string>
+    <string name="settings_section_language">Мова застосунку</string>
+    <string name="settings_section_changelog">Що нового</string>
+    <string name="settings_section_orientation">Поворот екрана</string>
+
+    <string name="settings_search_in_book">Пошук у книзі</string>
+
+    <!-- App UI Theme Names (consistent feminine gender) -->
+    <string name="ui_theme_cream">Кремова</string>
+    <string name="ui_theme_system">Як у системі</string>
+    <string name="ui_theme_lavender">Лавандова</string>
+    <string name="ui_theme_sky_blue">Блакитна</string>
+    <string name="ui_theme_blue">Синя</string>
+    <string name="ui_theme_burgundy">Бургунді</string>
+    <string name="ui_theme_custom">Власний колір</string>
+
+    <!-- Custom Color Picker -->
+    <string name="custom_color_dialog_title">Власний колір</string>
+    <string name="custom_color_brightness">Яскравість</string>
+    <string name="custom_color_preview_label">Обраний колір</string>
+    <string name="custom_color_apply_everywhere">Застосувати усюди</string>
+    <string name="custom_color_apply_everywhere_desc">Також м’яко тонувати сторінку читання</string>
+    <string name="custom_color_apply">Застосувати</string>
+
+    <!-- Reader Appearance -->
+    <string name="settings_preview_heading">Глава IV. Вечірній Хрещатик</string>
+    <string name="settings_preview_text">Степан зупинився на розі вулиці й глибоко вдихнув прохолодне вечірнє повітря. Місто навколо нього не стихало ні на мить.</string>
+
+    <string name="settings_orientation_portrait">Вертикально</string>
+    <string name="settings_orientation_landscape">Горизонтально</string>
+    <string name="settings_theme_label">Колір сторінки читання</string>
+    <string name="theme_cream">Кремова</string>
+    <string name="theme_white">Біла</string>
+    <string name="theme_sepia">Сепія</string>
+    <string name="theme_dark">Темна</string>
+    <string name="theme_oled">OLED</string>
+    <string name="settings_warm_filter">Тепле світло</string>
+    <string name="settings_warm_off">Вимкнено</string>
+    <string name="settings_font_label">Шрифт</string>
+    <string name="settings_font_serif">Із засічками</string>
+    <string name="settings_font_sans">Без засічок</string>
+    <string name="settings_font_size">Розмір тексту</string>
+    <string name="settings_line_height">Інтервал між рядками</string>
+    <string name="settings_side_margins">Поля</string>
+    <string name="settings_save">Зберегти</string>
+    <string name="settings_cancel">Скасувати</string>
+
+    <string name="settings_view_bookshelf">Полиці</string>
+    <string name="settings_view_list">Список</string>
+
+    <!-- Controls -->
+    <string name="settings_ctrl_volume">Гортати клавішами гучності</string>
+    <string name="settings_ctrl_volume_desc">«+» вперед, «−» назад</string>
+    <string name="settings_ctrl_tap">Гортати дотиком до країв</string>
+    <string name="settings_ctrl_swipe">Гортати свайпом</string>
+    <string name="settings_ctrl_invert">Поміняти зони місцями</string>
+    <string name="settings_ctrl_invert_desc">Для читання лівою рукою</string>
+    <string name="settings_ctrl_progress_slider">Смуга прогресу</string>
+    <string name="settings_ctrl_progress_slider_desc">Швидкий перехід книгою і кнопки «попередній / наступний розділ»</string>
+    <string name="settings_ctrl_dead_zone">Мертва зона по краях</string>
+    <string name="settings_ctrl_summary_tap">Дотик</string>
+    <string name="settings_ctrl_summary_swipe">свайп</string>
+    <string name="settings_ctrl_summary_volume">гучність</string>
+    <string name="settings_ctrl_summary_off">Вимкнено</string>
+
+    <!-- Directory -->
+    <string name="settings_dir_not_selected">Папку не обрано</string>
+    <string name="settings_dir_choose">Обрати папку</string>
+    <string name="settings_dir_change">Змінити папку</string>
+    <string name="settings_dir_add_file">Додати файл</string>
+    <string name="settings_dir_rescan">Оновити</string>
+    <string name="settings_dir_scanning">Оновлення…</string>
+    <string name="settings_dir_scan_device">Сканувати весь пристрій</string>
+    <string name="settings_dir_scanning_device">Сканування пристрою…</string>
+    <string name="settings_dir_internal_root">Внутрішня пам’ять</string>
+    <string name="settings_dir_auto_add">Додавати книги автоматично</string>
+    <string name="settings_dir_revoke_permission">Скасувати дозвіл на сканування</string>
+
+    <!-- Backup & Restore -->
+    <string name="settings_section_backup">Резервне копіювання</string>
+    <string name="settings_backup_summary">Експорт та імпорт JSON</string>
+    <string name="settings_backup_desc">Збережіть усі налаштування, власні полиці та прогрес читання у файл JSON або відновіть їх на новому пристрої чи після перевстановлення застосунку.</string>
+    <string name="settings_backup_export">Експортувати бекап</string>
+    <string name="settings_backup_import">Імпортувати бекап</string>
+
+    <!-- Updates -->
+    <string name="settings_update_latest">Остання версія застосунку ✓</string>
+    <string name="settings_update_available">Доступне оновлення !</string>
+    <string name="settings_update_checking">Перевірка оновлень…</string>
+    <string name="update_dialog_title">Доступне оновлення</string>
+    <string name="update_dialog_version_fmt">Версія %1$s</string>
+    <string name="update_dialog_later">Пізніше</string>
+    <string name="update_dialog_download">Завантажити та оновити</string>
+    <string name="update_dialog_downloading">Завантаження оновлення…</string>
+    <string name="update_dialog_downloading_pct_fmt">Завантаження: %1$d%%</string>
+
+    <!-- Language & Footer -->
+    <string name="settings_lang_uk">Українська</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_version_fmt">Версія %1$s</string>
+    <string name="settings_footer_version_fmt">Книгочит • Версія %1$s</string>
+    <string name="settings_reset_button">Скинути налаштування</string>
+    <string name="settings_reset_dialog_title">Скинути налаштування?</string>
+    <string name="settings_reset_dialog_body">Усі параметри читання, теми та керування повернуться до стандартних. Ваша бібліотека та прогрес читання залишаться без змін.</string>
+    <string name="settings_reset_confirm">Скинути</string>
+
+    <!-- Hidden About / Disclaimer / Changelog Modal -->
+    <string name="about_modal_title">Про Книгочит</string>
+    <string name="about_section_about">Про застосунок</string>
+    <string name="about_section_about_body">Книгочит — затишний офлайн-застосунок для читання електронних книг на Android, створений без реклами та зайвого шуму.\n\nВін допомагає зосередитися на головному — самому тексті. Усі ваші книги у форматах EPUB, FB2, TXT та PDF зручно впорядковані на віртуальних полицях, а налаштувати читання під себе можна за кілька секунд: обрати спокійний колір сторінки (від кремового до темного OLED), увімкнути тепле вечірнє світло для комфорту очей, підібрати шрифт, поля та зручний спосіб гортання.\n\nПросто відкривайте книгу й читайте із задоволенням — у будь-який час і без інтернету.</string>
+    <string name="about_section_disclaimer">Відмова від відповідальності</string>
+    <string name="about_section_disclaimer_body">«Книгочит» є виключно локальним переглядачем файлів на вашому пристрої. Застосунок не містить, не завантажує та не розповсюджує жодних книг чи іншого контенту. Повну відповідальність за походження, права використання та законність файлів, які відкриваються у застосунку, несе виключно користувач.</string>
+
+    <!-- Human-Friendly Changelog (zero jargon) -->
+    <string name="changelog_title">Що нового</string>
+    <string name="changelog_v100_public_title">Версія 1.0.0</string>
+    <string name="changelog_v100_public_items" formatted="false">• Перший публічний випуск офлайн-читалки «Книгочит» із підтримкою форматів EPUB, FB2, TXT та PDF\n• Бібліотека-полиця і режим списку, власні вкладки, глобальний пошук, усунення дублікатів та автосинхронізація файлів\n• Гнучке налаштування читання: 5 кольорів сторінки, тепле вечірнє світло, шрифти, поля, інтервали та мертва зона по краях\n• 6 тем оформлення застосунку та вибір власного кольору з палітрою і м’яким тонуванням сторінки («Застосувати усюди»)\n• Локальне резервне копіювання та відновлення всіх налаштувань, полиць і прогресу читання у форматі JSON\n• Вбудована перевірка та встановлення оновлень застосунку напряму з GitHub Releases</string>
+
+    <!-- Toasts -->
+    <string name="toast_book_added_fmt">Додано «%1$s»</string>
+    <string name="toast_unsupported_format">Непідтримуваний формат файлу</string>
+    <string name="toast_scan_added_fmt">Додано книг: %1$d</string>
+    <string name="toast_scan_up_to_date">Папку перевірено: бібліотека актуальна</string>
+    <string name="toast_rescan_added_fmt">Знайдено нових книг: %1$d</string>
+    <string name="toast_rescan_pruned_fmt">Прибрано відсутніх книг: %1$d</string>
+    <string name="toast_rescan_none">Папку перевірено: нових книг немає</string>
+    <string name="toast_device_scan_added_fmt">Знайдено нових книг на пристрої: %1$d</string>
+    <string name="toast_device_scan_none">Пристрій перевірено: нових книг не знайдено</string>
+    <string name="toast_storage_permission_needed">Надайте доступ до файлів для сканування пристрою</string>
+    <string name="toast_settings_reset">Налаштування скинуто до стандартних</string>
+    <string name="toast_book_removed">Книгу прибрано з бібліотеки</string>
+    <string name="toast_moved_to_not_started">Переміщено в «Не розпочаті»</string>
+    <string name="toast_moved_to_finished">Переміщено в «Прочитані»</string>
+    <string name="toast_tab_created_fmt">Створено вкладку «%1$s»</string>
+    <string name="toast_tab_renamed_fmt">Вкладку перейменовано на «%1$s»</string>
+    <string name="toast_tab_deleted_fmt">Вкладку «%1$s» видалено</string>
+    <string name="toast_added_to_tab_fmt">Додано у «%1$s»</string>
+    <string name="toast_removed_from_tab_fmt">Прибрано з «%1$s»</string>
+    <string name="toast_backup_exported">Резервну копію збережено</string>
+    <string name="toast_backup_export_failed">Не вдалося зберегти резервну копію</string>
+    <string name="toast_backup_imported">Резервну копію відновлено</string>
+    <string name="toast_backup_import_failed">Не вдалося відновити резервну копію</string>
+    <string name="toast_update_latest">У вас встановлено останню версію застосунку</string>
+    <string name="toast_update_check_failed">Не вдалося перевірити оновлення</string>
+    <string name="toast_update_download_failed">Не вдалося завантажити оновлення</string>
+</resources>

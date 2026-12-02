@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Knyhochyt</string>
+
+    <!-- Library -->
+    <string name="library_title">Library</string>
+    <string name="library_search_hint">Title or author…</string>
+    <string name="library_tab_reading">Reading</string>
+    <string name="library_tab_new">Not started</string>
+    <string name="library_tab_finished">Finished</string>
+    <string name="library_status_new">New</string>
+    <string name="library_status_finished">Finished</string>
+    <string name="library_empty_settings_hint">Books can be added in settings</string>
+    <string name="library_empty_reading">No books currently being read.</string>
+    <string name="library_empty_new">Books you haven\'t opened yet will appear here</string>
+    <string name="library_empty_finished">No finished books yet.</string>
+    <string name="library_empty_custom">No books on this shelf yet. Long-press any book to add it here.</string>
+    <string name="library_search_no_results">No matching books found.</string>
+    <string name="library_add_book">Add book</string>
+    <string name="library_continue_fab">Continue</string>
+    <string name="book_details_read">Read</string>
+    <string name="book_details_continue">Continue reading</string>
+    <string name="book_details_close">Close</string>
+    <string name="book_details_pages_fmt">%1$d pages</string>
+    <string name="book_details_move_to">Move to…</string>
+    <string name="book_details_create_tab">Create tab</string>
+    <string name="cd_file_info">File information</string>
+    <string name="file_info_dialog_title">File information</string>
+    <string name="file_info_name">File name</string>
+    <string name="file_info_format">Format</string>
+    <string name="file_info_size">Size</string>
+    <string name="file_info_path">Location</string>
+    <string name="file_info_modified">Last modified</string>
+    <string name="file_info_internal_storage">App internal storage</string>
+    <string name="cd_create_custom_tab">Create tab</string>
+    <string name="custom_tab_create_title">New tab</string>
+    <string name="custom_tab_rename_title">Rename tab</string>
+    <string name="custom_tab_name_hint">Tab name</string>
+    <string name="custom_tab_create_confirm">Create</string>
+    <string name="custom_tab_rename_confirm">Save</string>
+    <string name="custom_tab_action_rename">Rename</string>
+    <string name="custom_tab_action_delete">Delete</string>
+    <string name="custom_tab_delete_note">Your books stay in the library — only the tab will be removed.</string>
+    <string name="custom_tab_exists_error">A tab with this name already exists</string>
+    <string name="cd_remove_book">Remove book from library</string>
+    <string name="remove_book_dialog_title">Remove book from library?</string>
+    <string name="remove_book_dialog_body">The book will be removed from Knyhochyt, while the file will remain on your device.</string>
+    <string name="remove_book_confirm">Remove</string>
+    <string name="library_books_count_fmt">%1$d books · %2$d%%</string>
+    <string name="cd_search_library">Search library</string>
+    <string name="cd_open_settings">App settings</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_continue_reading">Continue reading: %1$s</string>
+
+    <!-- First-launch folder onboarding -->
+    <string name="onboarding_title">Where to find books</string>
+    <string name="onboarding_body">Add files manually, choose a folder, or scan your device so Knyhochyt can fill your shelves. You can always change the folder in settings.</string>
+    <string name="onboarding_pick_folder">Choose folder</string>
+
+    <!-- Reader -->
+    <string name="reader_return_to_page_fmt">Return to p. %1$d</string>
+    <string name="reader_chapter_fallback_fmt">Chapter %1$d</string>
+    <string name="reader_footer_progress_fmt">Page %1$d of %2$d · %3$d%%</string>
+    <string name="reader_footer_pages_fmt">Page %1$d / %2$d</string>
+    <string name="reader_footer_chapter_and_total_fmt">Page %1$d/%2$d · %3$d</string>
+    <string name="reader_toc_title">Contents</string>
+    <string name="reader_toc_subtitle_fmt">%1$s · %2$s</string>
+    <string name="toc_pages_range_fmt">Chapter pages: %1$d–%2$d</string>
+    <string name="toc_single_page_fmt">Chapter page: %1$d</string>
+    <string name="toc_pdf_pages_range_fmt">Pages %1$d–%2$d</string>
+    <string name="toc_pdf_single_page_fmt">Page %1$d</string>
+    <string name="reader_search_hint_fmt">Search in “%1$s”…</string>
+    <string name="reader_quick_search">Quick search:</string>
+    <string name="reader_search_prompt">Enter a word or pick a suggestion above to find mentions in this book.</string>
+    <string name="reader_search_no_results_fmt">No matches found for “%1$s”.</string>
+    <string name="reader_search_found_fmt">Matches found: %1$d</string>
+    <string name="reader_search_page_fmt">p. %1$d</string>
+    <string name="reader_text_appearance_title">Text appearance</string>
+    <string name="cd_prev_chapter">Previous chapter</string>
+    <string name="cd_next_chapter">Next chapter</string>
+    <string name="cd_search_book">Search in book</string>
+    <string name="cd_toc">Table of contents</string>
+    <string name="cd_reader_settings">Text appearance</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_back_to_reading">Back to reading</string>
+    <string name="cd_decrease_font">Decrease text size</string>
+    <string name="cd_increase_font">Increase text size</string>
+
+    <!-- Plurals -->
+    <plurals name="books_found_count">
+        <item quantity="one">Found %d book</item>
+        <item quantity="other">Found %d books</item>
+    </plurals>
+
+    <plurals name="chapters_count">
+        <item quantity="one">%d chapter</item>
+        <item quantity="other">%d chapters</item>
+    </plurals>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_reader">Reading</string>
+    <string name="settings_section_interface">Interface</string>
+    <string name="settings_section_app_ui_theme">App theme</string>
+    <string name="settings_section_library_ui">Library view</string>
+    <string name="settings_section_controls">Page turn &amp; controls</string>
+    <string name="settings_section_directory">Books folder</string>
+    <string name="settings_section_language">App language</string>
+    <string name="settings_section_changelog">What\'s new</string>
+    <string name="settings_section_orientation">Screen rotation</string>
+
+    <string name="settings_search_in_book">Search in book</string>
+
+    <!-- App UI Theme Names -->
+    <string name="ui_theme_cream">Cream</string>
+    <string name="ui_theme_system">System</string>
+    <string name="ui_theme_lavender">Lavender</string>
+    <string name="ui_theme_sky_blue">Sky Blue</string>
+    <string name="ui_theme_blue">Blue</string>
+    <string name="ui_theme_burgundy">Burgundy</string>
+    <string name="ui_theme_custom">Custom color</string>
+
+    <!-- Custom Color Picker -->
+    <string name="custom_color_dialog_title">Custom color</string>
+    <string name="custom_color_brightness">Brightness</string>
+    <string name="custom_color_preview_label">Selected color</string>
+    <string name="custom_color_apply_everywhere">Apply everywhere</string>
+    <string name="custom_color_apply_everywhere_desc">Also gently tint the reading page</string>
+    <string name="custom_color_apply">Apply</string>
+
+    <!-- Reader Appearance -->
+    <string name="settings_preview_heading">Chapter IV. Evening Walk</string>
+    <string name="settings_preview_text">Stepan paused at the street corner and breathed in the cool evening air. The city around him hummed quietly beneath warm streetlamps.</string>
+
+    <string name="settings_orientation_portrait">Portrait</string>
+    <string name="settings_orientation_landscape">Landscape</string>
+    <string name="settings_theme_label">Reading page color</string>
+    <string name="theme_cream">Cream</string>
+    <string name="theme_white">White</string>
+    <string name="theme_sepia">Sepia</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_oled">OLED</string>
+    <string name="settings_warm_filter">Warm light</string>
+    <string name="settings_warm_off">Off</string>
+    <string name="settings_font_label">Font</string>
+    <string name="settings_font_serif">Serif</string>
+    <string name="settings_font_sans">Sans-serif</string>
+    <string name="settings_font_size">Text size</string>
+    <string name="settings_line_height">Line spacing</string>
+    <string name="settings_side_margins">Margins</string>
+    <string name="settings_save">Save</string>
+    <string name="settings_cancel">Cancel</string>
+
+    <string name="settings_view_bookshelf">Bookshelf</string>
+    <string name="settings_view_list">List</string>
+
+    <!-- Controls -->
+    <string name="settings_ctrl_volume">Turn pages with volume keys</string>
+    <string name="settings_ctrl_volume_desc">“+” forward, “−” back</string>
+    <string name="settings_ctrl_tap">Tap edges to turn pages</string>
+    <string name="settings_ctrl_swipe">Swipe to turn pages</string>
+    <string name="settings_ctrl_invert">Swap left &amp; right zones</string>
+    <string name="settings_ctrl_invert_desc">Comfortable for left-handed reading</string>
+    <string name="settings_ctrl_progress_slider">Progress bar</string>
+    <string name="settings_ctrl_progress_slider_desc">Quick jump through the book and previous / next chapter buttons</string>
+    <string name="settings_ctrl_dead_zone">Edge dead zone</string>
+    <string name="settings_ctrl_summary_tap">Tap</string>
+    <string name="settings_ctrl_summary_swipe">swipe</string>
+    <string name="settings_ctrl_summary_volume">volume</string>
+    <string name="settings_ctrl_summary_off">Off</string>
+
+    <!-- Directory -->
+    <string name="settings_dir_not_selected">No folder selected</string>
+    <string name="settings_dir_choose">Choose folder</string>
+    <string name="settings_dir_change">Change folder</string>
+    <string name="settings_dir_add_file">Add file</string>
+    <string name="settings_dir_rescan">Refresh</string>
+    <string name="settings_dir_scanning">Refreshing…</string>
+    <string name="settings_dir_scan_device">Scan entire device</string>
+    <string name="settings_dir_scanning_device">Scanning device…</string>
+    <string name="settings_dir_internal_root">Internal storage</string>
+    <string name="settings_dir_auto_add">Add books automatically</string>
+    <string name="settings_dir_revoke_permission">Revoke scan permission</string>
+
+    <!-- Backup & Restore -->
+    <string name="settings_section_backup">Backup &amp; Restore</string>
+    <string name="settings_backup_summary">Export &amp; import JSON</string>
+    <string name="settings_backup_desc">Save all your settings, custom shelves, and reading progress to a JSON file, or restore them on a new device or after reinstalling the app.</string>
+    <string name="settings_backup_export">Export backup</string>
+    <string name="settings_backup_import">Import backup</string>
+
+    <!-- Updates -->
+    <string name="settings_update_latest">Latest version ✓</string>
+    <string name="settings_update_available">Update available !</string>
+    <string name="settings_update_checking">Checking for updates…</string>
+    <string name="update_dialog_title">Update available</string>
+    <string name="update_dialog_version_fmt">Version %1$s</string>
+    <string name="update_dialog_later">Later</string>
+    <string name="update_dialog_download">Download &amp; update</string>
+    <string name="update_dialog_downloading">Downloading update…</string>
+    <string name="update_dialog_downloading_pct_fmt">Downloading: %1$d%%</string>
+
+    <!-- Language & Footer -->
+    <string name="settings_lang_uk">Українська</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_version_fmt">Version %1$s</string>
+    <string name="settings_footer_version_fmt">Knyhochyt • Version %1$s</string>
+    <string name="settings_reset_button">Reset settings</string>
+    <string name="settings_reset_dialog_title">Reset settings?</string>
+    <string name="settings_reset_dialog_body">All reading, theme, and control preferences will return to defaults. Your library and reading progress will remain untouched.</string>
+    <string name="settings_reset_confirm">Reset</string>
+
+    <!-- Hidden About / Disclaimer / Changelog Modal -->
+    <string name="about_modal_title">About Knyhochyt</string>
+    <string name="about_section_about">About</string>
+    <string name="about_section_about_body">Knyhochyt is a cozy offline e-book reader for Android, built with no ads and no clutter.\n\nIt helps you focus on what matters most — the text itself. All your EPUB, FB2, TXT, and PDF books stay neatly organized on virtual bookshelves, and you can tailor your reading experience in seconds: pick a calm page color (from warm cream to dark OLED), turn on warm evening light for eye comfort, and choose your font, margins, and preferred way to turn pages.\n\nJust open a book and enjoy reading — anytime, completely offline.</string>
+    <string name="about_section_disclaimer">Disclaimer</string>
+    <string name="about_section_disclaimer_body">Knyhochyt is strictly a local file viewer for files stored on your device. It does not contain, host, download, or distribute any books or other content. The user bears sole responsibility for the origin, rights, and legality of any files they open.</string>
+
+    <!-- Human-Friendly Changelog (zero jargon) -->
+    <string name="changelog_title">What\'s new</string>
+    <string name="changelog_v100_public_title">Version 1.0.0</string>
+    <string name="changelog_v100_public_items" formatted="false">• First public release of Knyhochyt — a minimalist offline e-book reader supporting EPUB, FB2, TXT, and PDF\n• Bookshelf and list views, custom shelves, global library search, smart duplicate removal, and two-way file sync\n• Customizable reading experience: 5 page colors, warm night light, typography, margins, line spacing, and edge dead-zone control\n• 6 app UI themes plus a custom HSV color picker with an “Apply everywhere” soft reading page mode\n• Local JSON backup &amp; restore for all settings, shelves, and reading progress\n• Built-in GitHub Releases update checker and in-app installer</string>
+
+    <!-- Toasts -->
+    <string name="toast_book_added_fmt">Added “%1$s”</string>
+    <string name="toast_unsupported_format">Unsupported file format</string>
+    <string name="toast_scan_added_fmt">Added books: %1$d</string>
+    <string name="toast_scan_up_to_date">Folder checked: library is up to date</string>
+    <string name="toast_rescan_added_fmt">New books found: %1$d</string>
+    <string name="toast_rescan_pruned_fmt">Removed missing books: %1$d</string>
+    <string name="toast_rescan_none">Folder checked: no new books found</string>
+    <string name="toast_device_scan_added_fmt">New books found on device: %1$d</string>
+    <string name="toast_device_scan_none">Device checked: no new books found</string>
+    <string name="toast_storage_permission_needed">Grant file access to scan the device</string>
+    <string name="toast_settings_reset">Settings reset to defaults</string>
+    <string name="toast_book_removed">Book removed from library</string>
+    <string name="toast_moved_to_not_started">Moved to “Not started”</string>
+    <string name="toast_moved_to_finished">Moved to “Finished”</string>
+    <string name="toast_tab_created_fmt">Created tab “%1$s”</string>
+    <string name="toast_tab_renamed_fmt">Tab renamed to “%1$s”</string>
+    <string name="toast_tab_deleted_fmt">Tab “%1$s” deleted</string>
+    <string name="toast_added_to_tab_fmt">Added to “%1$s”</string>
+    <string name="toast_removed_from_tab_fmt">Removed from “%1$s”</string>
+    <string name="toast_backup_exported">Backup saved</string>
+    <string name="toast_backup_export_failed">Failed to save backup</string>
+    <string name="toast_backup_imported">Backup restored</string>
+    <string name="toast_backup_import_failed">Failed to restore backup</string>
+    <string name="toast_update_latest">You are already on the latest version</string>
+    <string name="toast_update_check_failed">Could not check for updates</string>
+    <string name="toast_update_download_failed">Failed to download update</string>
+</resources>
