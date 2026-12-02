@@ -4,10 +4,11 @@
 
 # Книгочит
 
-**Затишний офлайн-застосунок для читання електронних книг на Android**  
-*Minimalist, eye-friendly offline e-book reader for Android*
+🇺🇦 Українська · [🇬🇧 English](README.en.md)
 
-[![Release](https://img.shields.io/github/v/release/chuuuk/knyhochyt?label=Release&color=7A5C3E)](https://github.com/chuuuk/knyhochyt/releases/latest)
+**Затишний офлайн-застосунок для читання електронних книг на Android**
+
+[![Реліз](https://img.shields.io/github/v/release/chuuuk/knyhochyt?label=%D0%A0%D0%B5%D0%BB%D1%96%D0%B7&color=7A5C3E)](https://github.com/chuuuk/knyhochyt/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
 [![Room](https://img.shields.io/badge/Room-SQLite-3DDC84?logo=android&logoColor=white)](https://developer.android.com/training/data-storage/room)
@@ -17,15 +18,13 @@
 
 ---
 
-## Огляд / Overview
+## Огляд
 
-**Книгочит** — легкий, швидкий і повністю офлайн-застосунок для читання електронних книг без реклами, трекерів та зайвого візуального шуму. Увесь фокус — на комфортному читанні, чистій типографіці та впорядкованій бібліотеці.
-
-**Knyhochyt** is a clean, offline-first Android e-book reader built with Kotlin and Jetpack Compose. Designed for distraction-free reading with warm eye-care color palettes, customizable typography, local JSON backups, and built-in GitHub Releases OTA updates.
+**Книгочит** — легкий, швидкий і повністю офлайн-застосунок для читання електронних книг на Android без реклами, трекерів і зайвого візуального шуму. Увесь фокус — на комфортному читанні, охайній типографіці, дбайливих для очей палітрах та впорядкованій бібліотеці.
 
 ---
 
-## Скриншоти / Screenshots
+## Скриншоти
 
 <div align="center">
   <img src="docs/screenshots/library.png" alt="Бібліотека" width="23%" />
@@ -36,44 +35,44 @@
 
 ---
 
-## Основні можливості / Key Features
+## Основні можливості
 
-- **100% Offline-First Reading:** Supports **EPUB**, **FB2** (including `.fb2.zip`), **TXT**, and **PDF** directly from device storage without any cloud account or internet connection.
-- **Bookshelf & List Library:** Virtual bookshelves and compact list view, custom user shelves/tabs with smooth horizontal swiping, global search across all books, automatic duplicate removal, and two-way sync that prunes deleted files safely.
-- **Eye-Care Typography & Appearance:** 5 reading page themes (*Cream*, *White*, *Sepia*, *Dark*, *OLED*), adjustable warm night light filter, Serif/Sans fonts, text size, line spacing, and margins with a sticky live preview in Settings.
-- **App Themes & Custom Color Picker:** 6 UI themes (*Cream*, *System*, *Lavender*, *Sky Blue*, *Blue*, *Burgundy*) plus a native Compose HSV color wheel with brightness control and **«Застосувати усюди»** (*Apply everywhere*) soft-tinted reading surfaces.
-- **Thoughtful Page Controls:** Tap-to-turn, swipe-to-turn, volume key navigation, left-handed zone inversion, and a customizable **edge dead-zone slider (0%–40%)** with live gradient preview.
-- **Local JSON Backup & Restore:** Export and restore all reader/app settings, books metadata, custom shelves, and reading progress as a portable JSON file via Storage Access Framework.
-- **Built-in GitHub OTA Updates:** Lightweight background and manual update checks against GitHub Releases with in-app APK download progress and package installer launch (network is used exclusively for updates).
-- **Bilingual UI:** Clean **Ukrainian** and **English** localization switchable at runtime.
-
----
-
-## Встановлення та оновлення / Installation & OTA Updates
-
-1. Download the latest signed APK (`knyhochyt-1.0.0.apk`) from the [**GitHub Releases**](https://github.com/chuuuk/knyhochyt/releases/latest) page.
-2. Open the APK on your Android 8.0+ device and allow installation from your browser or file manager.
-3. Future releases can be checked and installed directly inside the app via **Налаштування → Перевірка оновлень** (*Settings → Update status*) or automatically when a new release is published.
+- **Повністю офлайн-читання:** підтримка **EPUB**, **FB2** (включно з `.fb2.zip`), **TXT** та **PDF** безпосередньо з пам’яті пристрою — без облікових записів, хмарних сервісів і доступу до інтернету.
+- **Бібліотека-полиця та список:** віртуальні книжкові полиці й компактний список, власні вкладки з плавним горизонтальним гортанням, глобальний пошук по всіх книгах, автоматичне усунення дублікатів і двостороння синхронізація, яка безпечно прибирає видалені з пристрою файли.
+- **Типографіка та комфорт для очей:** 5 кольорів сторінки (*Кремова*, *Біла*, *Сепія*, *Темна*, *OLED*), регульований фільтр теплого вечірнього світла, шрифти із засічками та без засічок, розмір тексту, міжрядковий інтервал і поля з інтерактивним попереднім переглядом у налаштуваннях.
+- **Теми застосунку та власний колір:** 6 готових тем інтерфейсу (*Кремова*, *Як у системі*, *Лавандова*, *Блакитна*, *Синя*, *Бургунді*), а також власне коло вибору кольору (HSV) із регулятором яскравості та режимом **«Застосувати усюди»** для м’якого тонування сторінки.
+- **Зручне керування гортанням:** гортання дотиком, свайпом і кнопками гучності, інверсія зон дотику для шульг та регульована **мертва зона по краях (0%–40%)** із градієнтним попереднім переглядом.
+- **Локальне резервне копіювання у JSON:** збереження та відновлення всіх налаштувань читання й застосунку, метаданих книг, власних полиць і прогресу читання у переносний JSON-файл через системний провідник (Storage Access Framework).
+- **Вбудовані оновлення з GitHub Releases:** легка фонова й ручна перевірка нових версій із завантаженням APK безпосередньо в застосунку та запуском системного інсталятора (мережа використовується виключно для оновлень).
+- **Двомовний інтерфейс:** охайна **українська** та **англійська** локалізації з миттєвим перемиканням у налаштуваннях.
 
 ---
 
-## Збірка з вихідного коду / Building from Source
+## Встановлення та оновлення
 
-### Prerequisites
+1. Завантажте найсвіжіший підписаний APK (`knyhochyt-*.apk`) зі сторінки [**GitHub Releases**](https://github.com/chuuuk/knyhochyt/releases/latest).
+2. Відкрийте завантажений APK на пристрої з Android 8.0+ і дозвольте встановлення з браузера або файлового менеджера.
+3. Наступні версії можна перевіряти й встановлювати безпосередньо в застосунку через **Налаштування → Перевірка оновлень** або автоматично після виходу нового релізу.
+
+---
+
+## Збірка з початкового коду
+
+### Вимоги
 - JDK 17
-- Android SDK (compileSdk 35, minSdk 26)
+- Android SDK (`compileSdk 35`, `minSdk 26`)
 
-### Build & Test
+### Збірка та тестування
 ```bash
-# Run unit tests and Android Lint
+# Запустити модульні тести та перевірку Android Lint
 ./gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon
 
-# Build debug APK
+# Зібрати налагоджувальний APK
 ./gradlew :app:assembleDebug --no-daemon
 ```
 
-### Signed Release Build
-Create a local `keystore.properties` file in the project root (ignored by Git) or provide the corresponding environment variables (`KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`):
+### Збірка підписаного релізного APK
+Створіть локальний файл `keystore.properties` у корені проєкту (ігнорується Git) або передайте відповідні змінні середовища (`KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`):
 
 ```properties
 storeFile=../your-release-keystore.jks
@@ -82,19 +81,19 @@ keyAlias=your-key-alias
 keyPassword=your-key-password
 ```
 
-Then run:
+Після цього виконайте:
 ```bash
 ./gradlew :app:assembleRelease --no-daemon
 ```
 
-The signed APK is automatically exported to `apk/knyhochyt-<versionName>.apk`.
+Підписаний APK автоматично експортується у `apk/knyhochyt-<versionName>.apk`.
 
 ---
 
-## Технології / Tech Stack
+## Технології
 
-- **Language:** Kotlin 2.2
-- **UI:** Jetpack Compose, Material 3, Custom Canvas components
-- **Persistence:** Room (SQLite) + SharedPreferences + Storage Access Framework (SAF)
-- **Image Loading:** Coil Compose
-- **CI/CD:** GitHub Actions automated signed release builds on `v*.*.*` tags
+- **Мова програмування:** Kotlin 2.2
+- **Інтерфейс:** Jetpack Compose, Material 3, власні Canvas-компоненти
+- **Збереження даних:** Room (SQLite), SharedPreferences, Storage Access Framework (SAF)
+- **Завантаження зображень:** Coil Compose
+- **Автоматизація збірки:** GitHub Actions — автоматична збірка підписаних релізів за тегами `v*.*.*`
