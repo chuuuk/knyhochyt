@@ -254,6 +254,9 @@ class BookRepository(
                     existingBooks = existingBooks,
                     existingTabs = existingTabs,
                     existingBookDisplayNames = existingDisplayNames,
+                    isExistingBookAccessible = { book ->
+                        checkBookFileExistence(book) == FileExistenceStatus.EXISTS
+                    },
                 )
 
                 // 4. Apply updates to matched local books (preserving live URI, cover, and local ID)
@@ -307,8 +310,14 @@ class BookRepository(
                     }
                 }
 
+                val actualReadingCount = bookDao.countReadingBooks()
                 BackupImportSummary(
-                    restoredBooksCount = plan.restoredBooksCount,
+                    totalBooksInBackup = plan.totalBooksInBackup,
+                    matchedBooksCount = plan.matchedExistingCount,
+                    insertedBooksCount = insertedIdByIndex.size,
+                    restoredBooksCount = plan.matchedExistingCount + insertedIdByIndex.size,
+                    readingBooksCount = actualReadingCount,
+                    finishedBooksCount = plan.finishedBooksCount,
                     restoredTabsCount = restoredTabsCount,
                 )
             }
@@ -631,9 +640,9 @@ class BookRepository(
 
     suspend fun rescanPersistedFolders(): FolderScanResult = withContext(Dispatchers.IO) {
         scanMutex.withLock {
-            val pruned = pruneStaleBooksLocked(includeExternalScope = hasAllFilesStoragePermission())
             var imported = 0
             var skipped = 0
+            // Scan & rebind first so any backup-restored books with stale URIs are rebound before pruning
             if (hasPersistedFolders()) {
                 val folderRes = rescanPersistedFoldersLocked()
                 imported += folderRes.importedCount
@@ -644,6 +653,7 @@ class BookRepository(
                 imported += deviceRes.importedCount
                 skipped += deviceRes.skippedCount
             }
+            val pruned = pruneStaleBooksLocked(includeExternalScope = hasAllFilesStoragePermission())
             FolderScanResult(
                 importedCount = imported,
                 skippedCount = skipped,
@@ -681,9 +691,9 @@ class BookRepository(
         }
 
         scanMutex.withLock {
-            val pruned = pruneStaleBooksLocked(includeExternalScope = shouldScanDevice)
             var imported = 0
             var skipped = 0
+            // Scan & rebind first so backup-restored books are rebound to live URIs before stale pruning
             if (hasFolders) {
                 val folderRes = rescanPersistedFoldersLocked()
                 imported += folderRes.importedCount
@@ -694,6 +704,7 @@ class BookRepository(
                 imported += deviceRes.importedCount
                 skipped += deviceRes.skippedCount
             }
+            val pruned = pruneStaleBooksLocked(includeExternalScope = shouldScanDevice)
             FolderScanResult(
                 importedCount = imported,
                 skippedCount = skipped,
@@ -958,8 +969,8 @@ class BookRepository(
      */
     suspend fun scanEntireDevice(): FolderScanResult = withContext(Dispatchers.IO) {
         scanMutex.withLock {
-            val pruned = pruneStaleBooksLocked(includeExternalScope = hasAllFilesStoragePermission())
             val res = scanEntireDeviceLocked(markOnboarding = true)
+            val pruned = pruneStaleBooksLocked(includeExternalScope = hasAllFilesStoragePermission())
             res.copy(prunedCount = pruned)
         }
     }
@@ -1358,7 +1369,7 @@ class BookRepository(
     }
 
     companion object {
-        private const val MAX_SCAN_DEPTH = 4
+        private const val MAX_SCAN_DEPTH = 8
         private const val MAX_PAGINATION_CACHE = 6
     }
 }

@@ -14,7 +14,7 @@ internal object SimpleJsonCodec {
     }
 
     fun parse(json: String): Any? {
-        val cleaned = json.removePrefix("\uFEFF")
+        val cleaned = json.trimStart('\uFEFF')
         val parser = Parser(cleaned)
         val result = parser.parseValue()
         parser.skipWhitespace()
@@ -113,7 +113,7 @@ internal object SimpleJsonCodec {
                 '\t' -> sb.append("\\t")
                 else -> {
                     if (ch.code < 0x20) {
-                        sb.append("\\u%04x".format(ch.code))
+                        sb.append(String.format(java.util.Locale.ROOT, "\\u%04x", ch.code))
                     } else {
                         sb.append(ch)
                     }

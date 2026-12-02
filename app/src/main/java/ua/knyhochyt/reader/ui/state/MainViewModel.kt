@@ -70,6 +70,8 @@ data class ToastNotice(
     @param:StringRes val messageRes: Int,
     val argString: String? = null,
     val argInt: Int? = null,
+    val argInt2: Int? = null,
+    val durationMs: Long = 2_600L,
 )
 
 enum class UpdateCheckStatus {
@@ -1016,7 +1018,27 @@ class MainViewModel(
                 )
             }
             if (result.isSuccess) {
-                showToast(ToastNotice(R.string.toast_backup_imported))
+                val summary = result.getOrNull()
+                val notice = when {
+                    summary == null || summary.totalBooksInBackup == 0 -> ToastNotice(
+                        messageRes = R.string.toast_backup_imported,
+                    )
+
+                    summary.matchedBooksCount == 0 -> ToastNotice(
+                        messageRes = R.string.toast_backup_import_no_matches_fmt,
+                        argInt = summary.totalBooksInBackup,
+                        argInt2 = summary.readingBooksCount,
+                        durationMs = 4_500L,
+                    )
+
+                    else -> ToastNotice(
+                        messageRes = R.string.toast_backup_imported_details_fmt,
+                        argInt = summary.matchedBooksCount,
+                        argInt2 = summary.readingBooksCount,
+                        durationMs = 4_000L,
+                    )
+                }
+                showToast(notice)
             } else {
                 showToast(ToastNotice(R.string.toast_backup_import_failed))
             }
@@ -1182,7 +1204,7 @@ class MainViewModel(
     private fun showToast(notice: ToastNotice) {
         viewModelScope.launch {
             _uiState.update { it.copy(toastNotice = notice) }
-            delay(2_600)
+            delay(notice.durationMs)
             _uiState.update { current ->
                 if (current.toastNotice == notice) current.copy(toastNotice = null) else current
             }

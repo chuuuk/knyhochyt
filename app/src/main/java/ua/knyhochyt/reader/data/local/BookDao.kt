@@ -15,6 +15,9 @@ interface BookDao {
     @Query("SELECT * FROM books")
     suspend fun getAllBooksOnce(): List<BookEntity>
 
+    @Query("SELECT COUNT(*) FROM books WHERE status = 'READING'")
+    suspend fun countReadingBooks(): Int
+
     @Query("SELECT * FROM books WHERE id = :bookId LIMIT 1")
     fun observeBookById(bookId: Long): Flow<BookEntity?>
 

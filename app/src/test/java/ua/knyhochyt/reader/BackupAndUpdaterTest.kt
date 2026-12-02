@@ -544,4 +544,186 @@ class BackupAndUpdaterTest {
         assertNotNull(rebindTarget)
         assertEquals(77L, rebindTarget!!.id)
     }
+
+    @Test
+    fun backupRestoreMatchesCyrillicSubfolderSafUrisColonsAndUniqueTitleAndPopulatesReadingShelf() {
+        // Real-world Android SAF URIs for books inside nested Cyrillic subfolders with spaces,
+        // dots, parentheses, and colons.
+        val safTyhrolovyUri =
+            "content://com.android.externalstorage.documents/tree/primary%3ABooks/document/" +
+                "primary%3ABooks%2F%D0%91%D0%B0%D0%B3%D1%80%D1%8F%D0%BD%D0%B8%D0%B9%20%D0%86.%20" +
+                "%D0%A2%D0%B8%D0%B3%D1%80%D0%BE%D0%BB%D0%BE%D0%B2%D0%B8%20(2015)%2F" +
+                "%D0%A2%D0%B8%D0%B3%D1%80%D0%BE%D0%BB%D0%BE%D0%B2%D0%B8.fb2"
+        val safColonSubfolderUri =
+            "content://com.android.externalstorage.documents/tree/primary%3ABooks/document/" +
+                "primary%3ABooks%2F%D0%93%D0%B5%D1%80%D0%B1%D0%B5%D1%80%D1%82%3A%20%D0%94%D1%8E%D0%BD%D0%B0%2F" +
+                "%D0%94%D1%8E%D0%BD%D0%B0%3A%20%D0%9C%D0%B5%D1%81%D1%96%D1%8F.epub"
+        val safUniqueTitleRenamedUri =
+            "content://com.android.externalstorage.documents/tree/primary%3ABooks/document/" +
+                "primary%3ABooks%2FSubfolder%2Fcompletely_new_file_name.epub"
+
+        val scannedBooks = listOf(
+            BookEntity(
+                id = 201L,
+                title = "Тигролови",
+                author = "Іван Багряний",
+                uriString = safTyhrolovyUri,
+                format = BookFormat.FB2,
+                status = BookStatus.NEW,
+                currentPage = 0,
+                totalPages = 280,
+            ),
+            BookEntity(
+                id = 202L,
+                title = "Дюна: Месія",
+                author = "Френк Герберт",
+                uriString = safColonSubfolderUri,
+                format = BookFormat.EPUB,
+                status = BookStatus.NEW,
+                currentPage = 0,
+                totalPages = 310,
+            ),
+            BookEntity(
+                id = 203L,
+                title = "Століття Якова",
+                author = "Володимир Лис",
+                uriString = safUniqueTitleRenamedUri,
+                format = BookFormat.EPUB,
+                status = BookStatus.NEW,
+                currentPage = 0,
+                totalPages = 240,
+            ),
+            // Stale inaccessible ghost row left over from an earlier broken import (exact old URI!)
+            BookEntity(
+                id = 999L,
+                title = "Тигролови",
+                author = "Іван Багряний",
+                uriString = "file:///storage/emulated/0/Books/Багряний І. Тигролови (2015)/Тигролови.fb2",
+                format = BookFormat.FB2,
+                status = BookStatus.NEW,
+                currentPage = 0,
+                totalPages = 280,
+            ),
+        )
+
+        // Raw JSON with escaped forward slashes (`\/`), Cyrillic strings, and nested arrays/objects
+        val rawJson = """
+            {
+              "format": "knyhochyt_backup",
+              "schemaVersion": 1,
+              "exportedAtEpochMs": 1733140000000,
+              "appVersionName": "1.0.0",
+              "readerStyle": {
+                "themeId": "cream",
+                "warmFilterPercent": 15,
+                "fontFamily": "SERIF",
+                "fontSizeSp": 18,
+                "lineHeightMultiplier": 1.6,
+                "sideMarginDp": 18,
+                "isLandscape": false
+              },
+              "appSettings": {
+                "appUiTheme": "custom",
+                "customThemeColorArgb": -12686499,
+                "applyCustomColorEverywhere": true,
+                "libraryViewMode": "BOOKSHELF",
+                "appLanguage": "uk",
+                "ignoredBookPaths": []
+              },
+              "books": [
+                {
+                  "title": "Тигролови",
+                  "author": "І. Багряний",
+                  "uriString": "file:\/\/\/storage\/emulated\/0\/Books\/Багряний І. Тигролови (2015)\/Тигролови.fb2",
+                  "format": "FB2",
+                  "status": "READING",
+                  "currentChapterIndex": 6,
+                  "currentPage": 142,
+                  "totalPages": 280,
+                  "lastReadTimestamp": 1733139800000,
+                  "isLastRead": true
+                },
+                {
+                  "title": "Дюна: Месія",
+                  "author": "Ф. Герберт",
+                  "uriString": "file:\/\/\/storage\/emulated\/0\/Download\/Герберт: Дюна\/Дюна: Месія.epub",
+                  "format": "EPUB",
+                  "status": "READING",
+                  "currentChapterIndex": 3,
+                  "currentPage": 77,
+                  "totalPages": 310,
+                  "lastReadTimestamp": 1733135000000,
+                  "isLastRead": false
+                },
+                {
+                  "title": "Століття Якова",
+                  "author": "В. С. Лис",
+                  "uriString": "content:\/\/com.android.providers.downloads.documents\/document\/42",
+                  "format": "EPUB",
+                  "status": "READING",
+                  "currentChapterIndex": 2,
+                  "currentPage": 51,
+                  "totalPages": 240,
+                  "lastReadTimestamp": 1733130000000,
+                  "isLastRead": false
+                }
+              ],
+              "customTabs": [
+                {
+                  "name": "Українська класика",
+                  "sortOrder": 0,
+                  "bookUris": [
+                    "file:\/\/\/storage\/emulated\/0\/Books\/Багряний І. Тигролови (2015)\/Тигролови.fb2",
+                    "content:\/\/com.android.providers.downloads.documents\/document\/42"
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val payload = BackupManager.deserialize(rawJson)
+        assertEquals(3, payload.books.size)
+        assertEquals(-12686499, payload.appSettings.customThemeColorArgb)
+
+        // Mark id=999L as inaccessible ghost row, and 201..203 as live accessible SAF files
+        val plan = BackupRestorePlanner.plan(
+            payload = payload,
+            existingBooks = scannedBooks,
+            existingTabs = emptyList(),
+            isExistingBookAccessible = { book -> book.id != 999L },
+        )
+
+        // All 3 live scanned books matched (never shadowed by ghost row 999L!)
+        assertEquals(3, plan.totalBooksInBackup)
+        assertEquals(3, plan.matchedExistingCount)
+        assertEquals(0, plan.insertedCount)
+        assertEquals(3, plan.readingBooksCount)
+
+        val updatedById = plan.booksToUpdate.associateBy { it.id }
+        assertTrue(999L !in updatedById)
+        assertEquals(BookStatus.READING, updatedById[201L]!!.status)
+        assertEquals(142, updatedById[201L]!!.currentPage)
+        assertEquals(BookStatus.READING, updatedById[202L]!!.status)
+        assertEquals(77, updatedById[202L]!!.currentPage)
+        assertEquals(BookStatus.READING, updatedById[203L]!!.status)
+        assertEquals(51, updatedById[203L]!!.currentPage)
+
+        // Verify «Читаю» shelf query returns all 3 restored books
+        val readingShelf = LibraryShelfManager.filterBooksForTab(
+            books = plan.booksToUpdate,
+            tab = LibraryShelfTab.Default(DefaultLibraryTab.READING),
+            searchQuery = "",
+            bookIdsByCustomTab = emptyMap(),
+        )
+        assertEquals(setOf(201L, 202L, 203L), readingShelf.map { it.id }.toSet())
+        assertEquals(RestoredBookTarget.Existing(201L), plan.lastReadTarget)
+
+        // Verify custom tab linked to live local IDs 201L and 203L
+        val tab = plan.customTabs.single()
+        assertEquals("Українська класика", tab.name)
+        assertEquals(
+            setOf(RestoredBookTarget.Existing(201L), RestoredBookTarget.Existing(203L)),
+            tab.bookTargets.toSet(),
+        )
+    }
 }

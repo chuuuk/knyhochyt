@@ -416,6 +416,12 @@ fun KnyhochytRoot(
                             val currentPalette = LocalReaderPalette.current
                             val text = when {
                                 toast.argString != null -> appString(toast.messageRes, toast.argString)
+                                toast.argInt != null && toast.argInt2 != null -> appString(
+                                    toast.messageRes,
+                                    toast.argInt,
+                                    toast.argInt2,
+                                )
+
                                 toast.argInt != null -> appString(toast.messageRes, toast.argInt)
                                 else -> appString(toast.messageRes)
                             }

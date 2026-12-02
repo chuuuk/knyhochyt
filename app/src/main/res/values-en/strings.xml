@@ -247,6 +247,8 @@
     <string name="toast_backup_exported">Backup saved</string>
     <string name="toast_backup_export_failed">Failed to save backup</string>
     <string name="toast_backup_imported">Backup restored</string>
+    <string name="toast_backup_imported_details_fmt">Backup restored (matched: %1$d, reading: %2$d)</string>
+    <string name="toast_backup_import_no_matches_fmt">Warning: no books matched your library (in backup: %1$d, reading: %2$d)</string>
     <string name="toast_backup_import_failed">Failed to restore backup</string>
     <string name="toast_update_latest">You are already on the latest version</string>
     <string name="toast_update_check_failed">Could not check for updates</string>

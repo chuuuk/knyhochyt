@@ -1,12 +1,12 @@
 package ua.knyhochyt.reader.data.backup
 
 import ua.knyhochyt.reader.data.local.BookEntity
-import ua.knyhochyt.reader.data.local.BookFormat
 import ua.knyhochyt.reader.data.local.BookStatus
 import ua.knyhochyt.reader.data.local.CustomTabEntity
 import ua.knyhochyt.reader.data.repository.BookDeduplicator
 import ua.knyhochyt.reader.data.repository.LibraryShelfManager
 import java.net.URLDecoder
+import java.text.Normalizer
 import java.util.Locale
 
 sealed interface RestoredBookTarget {
@@ -26,47 +26,60 @@ data class BackupRestorePlan(
     val booksToInsert: List<BookEntity>,
     val lastReadTarget: RestoredBookTarget?,
     val customTabs: List<PlannedCustomTabRestore>,
+    val totalBooksInBackup: Int,
     val matchedExistingCount: Int,
+    val insertedCount: Int,
     val restoredBooksCount: Int,
+    val readingBooksCount: Int,
+    val finishedBooksCount: Int,
 )
 
 /**
  * Pure domain planner for matching and merging JSON backup entries against the local Room library.
  *
  * Matching order (strictest to most flexible):
- * 1. Exact `uriString` match
- * 2. Normalized relative storage path match (bridges `file://` and SAF `content://` URIs)
- * 3. Normalized file name match (decoded last path segment / display name, stripping internal hash prefix)
- * 4. Normalized `title` + `author` match ([BookDeduplicator.normalizeKey] and [BookDeduplicator.areSameBook])
+ * 1. Exact `uriString` / normalized URI key / normalized relative storage path
+ *    (bridges `file:///storage/emulated/0/...` and SAF `content://.../document/primary%3A...`
+ *    including arbitrarily nested Cyrillic subfolders like `Books/Багряний І. Тигролови (2015)/...`).
+ * 2. Decoded normalized file name (exact decoded filename -> loose separator-folded filename ->
+ *    extension-stripped filename stem when corroborated or unique).
+ * 3. Normalized `title` + `author` ([BookDeduplicator.normalizeKey], [BookDeduplicator.areSameBook],
+ *    and normalized title + shared author surname token).
+ * 4. Normalized `title` alone (only when unique among local books).
  *
- * Conflict & regression safety:
+ * Safety guarantees:
+ * - Always prefers accessible live local books over stale/inaccessible ghost rows.
  * - Preserves live local `id`, `uriString`, `coverPath`, and `format` on matched scanned books.
- * - Updates reading status, chapter/page/totalPages, `lastReadTimestamp`, and missing metadata.
- * - When multiple backup entries map to the same local book (e.g. duplicate format rows in an older DB),
- *   never downgrades a `READING`/`FINISHED` book back to `NEW`.
- * - Maps old backup URIs and IDs to matched local book IDs for custom shelves and `lastReadBookId`.
+ * - Updates reading `status`, `currentChapterIndex`, `currentPage`, `totalPages`, `lastReadTimestamp`,
+ *   and missing metadata.
+ * - Never downgrades a `READING`/`FINISHED` book back to `NEW` if the backup contains duplicate rows.
+ * - Maps old backup URIs and IDs to matched local Room IDs for custom shelves and `lastReadBookId`.
  */
 object BackupRestorePlanner {
 
     private val INTERNAL_COPY_PREFIX_REGEX = Regex("^[0-9a-f]{16}_(.+)$", RegexOption.IGNORE_CASE)
     private val PURE_NUMERIC_REGEX = Regex("^\\d+$")
     private val WHITESPACE_AND_SEPARATORS_REGEX = Regex("[\\s_\\-]+")
+    private val KNOWN_BOOK_EXTENSIONS = listOf(".fb2.zip", ".epub", ".fb2", ".txt", ".pdf")
 
     fun normalizeUriKey(uriString: String): String {
         val trimmed = uriString.trim()
         if (trimmed.isEmpty()) return ""
-        return decodePercentFully(trimmed).replace('\\', '/').lowercase(Locale.ROOT)
+        return normalizeUnicode(decodePercentFully(trimmed))
+            .replace('\\', '/')
+            .lowercase(Locale.ROOT)
     }
 
     /**
-     * Extracts a storage-scheme-independent relative path (e.g. `books/fantasy/dune.epub`)
-     * so `file:///storage/emulated/0/Books/Fantasy/Dune.epub` matches
-     * `content://com.android.externalstorage.documents/tree/primary%3ABooks/document/primary%3ABooks%2FFantasy%2FDune.epub`.
+     * Extracts a storage-scheme-independent relative path (e.g.
+     * `books/багряний і. тигролови (2015)/тигролови.fb2`) so `file://` URIs match SAF
+     * `content://` tree/document URIs even when folder/file names contain Cyrillic, spaces,
+     * parentheses, dots, or colons.
      */
     fun extractNormalizedRelativePath(uriString: String): String? {
         val trimmed = uriString.trim()
         if (trimmed.isEmpty()) return null
-        val decoded = decodePercentFully(trimmed)
+        val decoded = normalizeUnicode(decodePercentFully(trimmed))
 
         val candidate = when {
             decoded.startsWith("file://", ignoreCase = true) -> {
@@ -87,14 +100,15 @@ object BackupRestorePlanner {
                 if (docSegment.isBlank()) return null
 
                 val rawPrefixIdx = docSegment.indexOf("raw:", ignoreCase = true)
-                val extracted = if (rawPrefixIdx >= 0) {
+                if (rawPrefixIdx >= 0) {
                     stripStorageRootPrefix(docSegment.substring(rawPrefixIdx + 4))
                 } else {
-                    val colonIdx = docSegment.lastIndexOf(':')
+                    // Use the FIRST colon (volume separator like `primary:` or `1A2B-3C4D:`),
+                    // never `lastIndexOf(':')` which would break on colons inside book/folder titles.
+                    val colonIdx = docSegment.indexOf(':')
                     if (colonIdx < 0) return null
                     docSegment.substring(colonIdx + 1)
                 }
-                extracted
             }
 
             else -> stripStorageRootPrefix(decoded)
@@ -112,9 +126,20 @@ object BackupRestorePlanner {
     }
 
     /**
-     * Extracts a normalized decoded file name (e.g. `misto.epub`) from either an explicit display
-     * name or the last segment of a `file://` / SAF `content://` URI, stripping any 16-hex internal
-     * copy hash prefix (`a1b2c3d4e5f60718_book.epub` -> `book.epub`).
+     * Extracts the normalized parent folder name (for disambiguating generic filenames like
+     * `book.fb2` inside author/title subfolders such as `Books/Багряний І. Тигролови (2015)/book.fb2`).
+     */
+    fun extractNormalizedParentFolder(uriString: String): String? {
+        val relPath = extractNormalizedRelativePath(uriString) ?: return null
+        val parent = relPath.substringBeforeLast('/', missingDelimiterValue = "")
+        val immediateFolder = parent.substringAfterLast('/').trim()
+        return immediateFolder.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Extracts a normalized decoded file name (e.g. `тигролови.fb2`) from either an explicit
+     * display name or the last segment of a `file://` / SAF `content://` URI, stripping any
+     * 16-hex internal copy hash prefix (`a1b2c3d4e5f60718_book.epub` -> `book.epub`).
      */
     fun extractNormalizedFileName(
         uriString: String,
@@ -126,10 +151,25 @@ object BackupRestorePlanner {
         val trimmed = uriString.trim()
         if (trimmed.isEmpty()) return null
         val withoutQuery = trimmed.substringBefore('?').substringBefore('#')
-        val decoded = decodePercentFully(withoutQuery)
+        val decoded = normalizeUnicode(decodePercentFully(withoutQuery))
 
         val relevant = if (decoded.startsWith("content://", ignoreCase = true)) {
-            decoded.substringAfter("/document/", missingDelimiterValue = decoded)
+            val docPart = decoded.substringAfter("/document/", missingDelimiterValue = decoded)
+            val rawPrefixIdx = docPart.indexOf("raw:", ignoreCase = true)
+            when {
+                rawPrefixIdx >= 0 -> docPart.substring(rawPrefixIdx + 4)
+                docPart.contains(':') -> {
+                    val firstColon = docPart.indexOf(':')
+                    val firstSlash = docPart.indexOf('/')
+                    if (firstSlash < 0 || firstColon < firstSlash) {
+                        docPart.substring(firstColon + 1)
+                    } else {
+                        docPart
+                    }
+                }
+
+                else -> docPart
+            }
         } else {
             decoded.removePrefix("file://").removePrefix("FILE://")
         }
@@ -137,7 +177,6 @@ object BackupRestorePlanner {
         val lastSegment = relevant
             .replace('\\', '/')
             .substringAfterLast('/')
-            .substringAfterLast(':')
 
         return normalizeFileNameSegment(lastSegment)
     }
@@ -149,15 +188,24 @@ object BackupRestorePlanner {
     fun extractLooseNormalizedFileName(normalizedFileName: String?): String? {
         val clean = normalizedFileName?.trim()?.lowercase(Locale.ROOT) ?: return null
         if (clean.isEmpty()) return null
-        val ext = when {
-            clean.endsWith(".fb2.zip") -> ".fb2.zip"
-            clean.contains('.') -> ".${clean.substringAfterLast('.')}"
-            else -> ""
-        }
+        val ext = extractExtension(clean)
         val stem = if (ext.isNotEmpty()) clean.removeSuffix(ext) else clean
         val looseStem = WHITESPACE_AND_SEPARATORS_REGEX.replace(stem, " ").trim()
         if (looseStem.isEmpty()) return null
         return "$looseStem$ext"
+    }
+
+    /**
+     * Extension-stripped normalized filename stem (bridges `.fb2` vs `.fb2.zip` or format copies
+     * sharing the exact filename stem).
+     */
+    fun extractNormalizedFileStem(normalizedFileName: String?): String? {
+        val clean = normalizedFileName?.trim()?.lowercase(Locale.ROOT) ?: return null
+        if (clean.isEmpty()) return null
+        val ext = extractExtension(clean)
+        val stem = if (ext.isNotEmpty()) clean.removeSuffix(ext) else clean
+        val normalizedStem = WHITESPACE_AND_SEPARATORS_REGEX.replace(stem, " ").trim()
+        return normalizedStem.takeIf { it.length >= 3 }
     }
 
     fun plan(
@@ -165,10 +213,15 @@ object BackupRestorePlanner {
         existingBooks: List<BookEntity>,
         existingTabs: List<CustomTabEntity>,
         existingBookDisplayNames: Map<Long, String> = emptyMap(),
+        isExistingBookAccessible: (BookEntity) -> Boolean = { true },
     ): BackupRestorePlan {
         val workingExisting = existingBooks.toMutableList()
         val updatedById = LinkedHashMap<Long, BookEntity>()
         val appliedBackupStateByExistingId = HashMap<Long, AppliedProgressState>()
+        val accessibilityCache = HashMap<Long, Boolean>()
+
+        fun isAccessible(book: BookEntity): Boolean =
+            accessibilityCache.getOrPut(book.id) { isExistingBookAccessible(book) }
 
         val booksToInsert = mutableListOf<BookEntity>()
         val appliedBackupStateByInsertIdx = HashMap<Int, AppliedProgressState>()
@@ -204,12 +257,13 @@ object BackupRestorePlanner {
                 addedAtLaunchCount = backupBook.addedAtLaunchCount,
             )
 
-            val matchedExistingIdx = findBestMatchingBookIndex(
+            val matchedExistingIdx = findBestMatchingBookIndexPreferringAccessible(
                 backupUri = backupBook.uriString,
                 backupFileName = backupBook.fileName,
                 backupCandidate = candidateEntity,
                 candidates = workingExisting,
                 candidateDisplayNames = existingBookDisplayNames,
+                isAccessible = ::isAccessible,
             )
 
             val target: RestoredBookTarget = if (matchedExistingIdx >= 0) {
@@ -311,7 +365,6 @@ object BackupRestorePlanner {
                 if (direct != null) {
                     resolvedTargets.add(direct)
                 } else {
-                    // Fallback: match tab URI directly against existing local books by relative path / filename
                     val fallbackIdx = findExistingBookIndexByUriOrFileName(
                         uriString = bookUri,
                         candidates = workingExisting,
@@ -333,19 +386,28 @@ object BackupRestorePlanner {
             )
         }
 
+        val updatedList = updatedById.values.toList()
+        val combinedRestored = updatedList + booksToInsert
+        val readingCount = combinedRestored.count { it.status == BookStatus.READING }
+        val finishedCount = combinedRestored.count { it.status == BookStatus.FINISHED }
+
         val lastReadTarget = explicitLastReadTarget ?: bestReadingTarget
         return BackupRestorePlan(
-            booksToUpdate = updatedById.values.toList(),
+            booksToUpdate = updatedList,
             booksToInsert = booksToInsert,
             lastReadTarget = lastReadTarget,
             customTabs = plannedTabs,
-            matchedExistingCount = updatedById.size,
-            restoredBooksCount = updatedById.size + booksToInsert.size,
+            totalBooksInBackup = payload.books.size,
+            matchedExistingCount = updatedList.size,
+            insertedCount = booksToInsert.size,
+            restoredBooksCount = updatedList.size + booksToInsert.size,
+            readingBooksCount = readingCount,
+            finishedBooksCount = finishedCount,
         )
     }
 
     /**
-     * Finds the best existing book in [candidates] to rebind to a newly scanned file URI
+     * Finds the best existing book in [inaccessibleExistingBooks] to rebind to a newly scanned file URI
      * (used when a user imported a backup before scanning their Books folder).
      */
     fun findBestMatchingBookForScanRebind(
@@ -366,6 +428,44 @@ object BackupRestorePlanner {
         return if (idx >= 0) inaccessibleExistingBooks[idx] else null
     }
 
+    private fun findBestMatchingBookIndexPreferringAccessible(
+        backupUri: String,
+        backupFileName: String?,
+        backupCandidate: BookEntity,
+        candidates: List<BookEntity>,
+        candidateDisplayNames: Map<Long, String>,
+        isAccessible: (BookEntity) -> Boolean,
+    ): Int {
+        val firstMatchIdx = findBestMatchingBookIndex(
+            backupUri = backupUri,
+            backupFileName = backupFileName,
+            backupCandidate = backupCandidate,
+            candidates = candidates,
+            candidateDisplayNames = candidateDisplayNames,
+        )
+        if (firstMatchIdx < 0) return -1
+        if (isAccessible(candidates[firstMatchIdx])) return firstMatchIdx
+
+        // First match was a stale/inaccessible ghost row (e.g. from an earlier pre-reinstall import).
+        // Prefer any live, accessible local book matching by relative path / filename / title+author / title!
+        val accessibleIndices = candidates.indices.filter { isAccessible(candidates[it]) }
+        if (accessibleIndices.isEmpty()) return firstMatchIdx
+
+        val accessibleCandidates = accessibleIndices.map { candidates[it] }
+        val accessibleMatchLocalIdx = findBestMatchingBookIndex(
+            backupUri = backupUri,
+            backupFileName = backupFileName,
+            backupCandidate = backupCandidate,
+            candidates = accessibleCandidates,
+            candidateDisplayNames = candidateDisplayNames,
+        )
+        return if (accessibleMatchLocalIdx >= 0) {
+            accessibleIndices[accessibleMatchLocalIdx]
+        } else {
+            firstMatchIdx
+        }
+    }
+
     internal fun findBestMatchingBookIndex(
         backupUri: String,
         backupFileName: String?,
@@ -378,7 +478,7 @@ object BackupRestorePlanner {
         // Tier 1a: Exact uriString match
         candidates.indexOfFirst { it.uriString == backupUri }.takeIf { it >= 0 }?.let { return it }
 
-        // Tier 1b: Normalized URI key match (handles percent-encoding case differences)
+        // Tier 1b: Normalized URI key match (handles percent-encoding / Unicode NFC differences)
         val normBackupUri = normalizeUriKey(backupUri)
         if (normBackupUri.isNotEmpty()) {
             candidates.indexOfFirst { normalizeUriKey(it.uriString) == normBackupUri }
@@ -386,18 +486,18 @@ object BackupRestorePlanner {
                 ?.let { return it }
         }
 
-        // Tier 1c: Normalized relative storage path match (file:// <-> SAF content://)
+        // Tier 1c: Normalized relative storage path match (file:// <-> SAF content://, including subfolders)
         val backupRelPath = extractNormalizedRelativePath(backupUri)
         if (backupRelPath != null) {
             val relMatches = candidates.indices.filter { idx ->
                 extractNormalizedRelativePath(candidates[idx].uriString) == backupRelPath
             }
             if (relMatches.isNotEmpty()) {
-                return pickBestDisambiguatedIndex(relMatches, candidates, backupCandidate)
+                return pickBestDisambiguatedIndex(relMatches, candidates, backupUri, backupCandidate)
             }
         }
 
-        // Tier 2a: Exact normalized file name match (decoded last segment / explicit display name)
+        // Tier 2a: Exact normalized decoded file name match
         val backupNormFileName = extractNormalizedFileName(backupUri, backupFileName)
         if (backupNormFileName != null) {
             val fileNameMatches = candidates.indices.filter { idx ->
@@ -406,7 +506,7 @@ object BackupRestorePlanner {
                 candidateFileName != null && candidateFileName == backupNormFileName
             }
             if (fileNameMatches.isNotEmpty()) {
-                return pickBestDisambiguatedIndex(fileNameMatches, candidates, backupCandidate)
+                return pickBestDisambiguatedIndex(fileNameMatches, candidates, backupUri, backupCandidate)
             }
 
             // Tier 2b: Loose normalized file name match (folds spaces/underscores/hyphens, same extension)
@@ -419,7 +519,23 @@ object BackupRestorePlanner {
                     candidateLoose != null && candidateLoose == backupLooseFileName
                 }
                 if (looseMatches.isNotEmpty()) {
-                    return pickBestDisambiguatedIndex(looseMatches, candidates, backupCandidate)
+                    return pickBestDisambiguatedIndex(looseMatches, candidates, backupUri, backupCandidate)
+                }
+            }
+
+            // Tier 2c: Normalized filename stem match (e.g. .fb2 vs .fb2.zip) when unique or corroborated
+            val backupStem = extractNormalizedFileStem(backupNormFileName)
+            if (backupStem != null) {
+                val stemMatches = candidates.indices.filter { idx ->
+                    val c = candidates[idx]
+                    val candidateFileName = extractNormalizedFileName(c.uriString, candidateDisplayNames[c.id])
+                    val candidateStem = extractNormalizedFileStem(candidateFileName)
+                    candidateStem != null && candidateStem == backupStem
+                }
+                if (stemMatches.size == 1) {
+                    return stemMatches.first()
+                } else if (stemMatches.size > 1) {
+                    return pickBestDisambiguatedIndex(stemMatches, candidates, backupUri, backupCandidate)
                 }
             }
         }
@@ -434,7 +550,7 @@ object BackupRestorePlanner {
                     BookDeduplicator.normalizeKey(c.title, c.author) == backupKey
             }
             if (keyMatches.isNotEmpty()) {
-                return pickBestDisambiguatedIndex(keyMatches, candidates, backupCandidate)
+                return pickBestDisambiguatedIndex(keyMatches, candidates, backupUri, backupCandidate)
             }
         }
 
@@ -443,7 +559,47 @@ object BackupRestorePlanner {
             BookDeduplicator.areSameBook(candidates[idx], backupCandidate)
         }
         if (dedupMatches.isNotEmpty()) {
-            return pickBestDisambiguatedIndex(dedupMatches, candidates, backupCandidate)
+            return pickBestDisambiguatedIndex(dedupMatches, candidates, backupUri, backupCandidate)
+        }
+
+        // Tier 3c: Matching normalized title + shared author surname token (handles "І. Багряний" <-> "Іван Багряний")
+        if (backupNormTitle.isNotEmpty()) {
+            val backupLatinTitle = BookDeduplicator.transliterateToLatinKey(backupNormTitle)
+            val backupAuthorTokens = BookDeduplicator.normalizeAuthorTokens(backupCandidate.author)
+                .filter { it.length >= 3 }
+                .toSet()
+            val backupLatinAuthorTokens = backupAuthorTokens
+                .map { BookDeduplicator.transliterateToLatinKey(it) }
+                .filter { it.length >= 3 }
+                .toSet()
+
+            val titleMatches = candidates.indices.filter { idx ->
+                val cNormTitle = BookDeduplicator.normalizeTitle(candidates[idx].title)
+                if (cNormTitle.isEmpty()) return@filter false
+                cNormTitle == backupNormTitle ||
+                    (backupLatinTitle.isNotEmpty() &&
+                        BookDeduplicator.transliterateToLatinKey(cNormTitle) == backupLatinTitle)
+            }
+
+            if (titleMatches.isNotEmpty() && backupAuthorTokens.isNotEmpty()) {
+                val sharedSurnameMatches = titleMatches.filter { idx ->
+                    val candAuthorTokens = BookDeduplicator.normalizeAuthorTokens(candidates[idx].author)
+                        .filter { it.length >= 3 }
+                    val nativeOverlap = candAuthorTokens.any { it in backupAuthorTokens }
+                    val latinOverlap = candAuthorTokens.any {
+                        BookDeduplicator.transliterateToLatinKey(it) in backupLatinAuthorTokens
+                    }
+                    nativeOverlap || latinOverlap
+                }
+                if (sharedSurnameMatches.isNotEmpty()) {
+                    return pickBestDisambiguatedIndex(sharedSurnameMatches, candidates, backupUri, backupCandidate)
+                }
+            }
+
+            // Tier 4: Normalized title alone (strictly when unique among local books)
+            if (titleMatches.size == 1) {
+                return titleMatches.first()
+            }
         }
 
         return -1
@@ -493,11 +649,17 @@ object BackupRestorePlanner {
     private fun pickBestDisambiguatedIndex(
         matchedIndices: List<Int>,
         candidates: List<BookEntity>,
+        backupUri: String,
         backupCandidate: BookEntity,
     ): Int {
         if (matchedIndices.size == 1) return matchedIndices.first()
+        val backupParentFolder = extractNormalizedParentFolder(backupUri)
         return matchedIndices.sortedWith(
-            compareByDescending<Int> { idx -> BookDeduplicator.areSameBook(candidates[idx], backupCandidate) }
+            compareByDescending<Int> { idx ->
+                backupParentFolder != null &&
+                    extractNormalizedParentFolder(candidates[idx].uriString) == backupParentFolder
+            }
+                .thenByDescending { idx -> BookDeduplicator.areSameBook(candidates[idx], backupCandidate) }
                 .thenByDescending { idx -> candidates[idx].format == backupCandidate.format }
                 .thenBy { idx -> BookDeduplicator.formatPriority(candidates[idx].format) }
                 .thenByDescending { idx -> !candidates[idx].coverPath.isNullOrBlank() }
@@ -532,7 +694,7 @@ object BackupRestorePlanner {
             BookStatus.FINISHED -> BookStatus.FINISHED
             BookStatus.READING -> BookStatus.READING
             BookStatus.NEW -> {
-                if (rawPage > 0 && safeTimestamp > 0L) {
+                if (rawPage > 0) {
                     if (safeTotal > 1 && rawPage >= safeTotal) BookStatus.FINISHED else BookStatus.READING
                 } else {
                     BookStatus.NEW
@@ -612,8 +774,15 @@ object BackupRestorePlanner {
         }
     }
 
+    private fun extractExtension(lowerFileName: String): String {
+        for (ext in KNOWN_BOOK_EXTENSIONS) {
+            if (lowerFileName.endsWith(ext)) return ext
+        }
+        return if (lowerFileName.contains('.')) ".${lowerFileName.substringAfterLast('.')}" else ""
+    }
+
     private fun normalizeFileNameSegment(raw: String): String? {
-        val trimmed = raw.trim()
+        val trimmed = normalizeUnicode(raw).trim()
         if (trimmed.isEmpty()) return null
         if (PURE_NUMERIC_REGEX.matches(trimmed)) return null
         val lower = trimmed.lowercase(Locale.ROOT)
@@ -652,4 +821,11 @@ object BackupRestorePlanner {
         }
         return current
     }
+
+    private fun normalizeUnicode(value: String): String =
+        if (Normalizer.isNormalized(value, Normalizer.Form.NFC)) {
+            value
+        } else {
+            Normalizer.normalize(value, Normalizer.Form.NFC)
+        }
 }

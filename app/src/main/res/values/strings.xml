@@ -251,6 +251,8 @@
     <string name="toast_backup_exported">Резервну копію збережено</string>
     <string name="toast_backup_export_failed">Не вдалося зберегти резервну копію</string>
     <string name="toast_backup_imported">Резервну копію відновлено</string>
+    <string name="toast_backup_imported_details_fmt">Резервну копію відновлено (знайдено книг: %1$d, у «Читаю»: %2$d)</string>
+    <string name="toast_backup_import_no_matches_fmt">Увага: збігів із бібліотекою не знайдено (у бекапі: %1$d, у «Читаю»: %2$d)</string>
     <string name="toast_backup_import_failed">Не вдалося відновити резервну копію</string>
     <string name="toast_update_latest">У вас встановлено останню версію застосунку</string>
     <string name="toast_update_check_failed">Не вдалося перевірити оновлення</string>

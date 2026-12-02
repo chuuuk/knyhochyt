@@ -10,6 +10,7 @@ import ua.knyhochyt.reader.data.local.BookStatus
 import ua.knyhochyt.reader.data.local.GlobalReaderStyleEntity
 import ua.knyhochyt.reader.data.local.LibraryViewMode
 import ua.knyhochyt.reader.data.local.ReaderFontFamily
+import ua.knyhochyt.reader.data.parser.BookMetadataExtractor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -152,7 +153,12 @@ data class BackupPayload(
 }
 
 data class BackupImportSummary(
+    val totalBooksInBackup: Int,
+    val matchedBooksCount: Int,
+    val insertedBooksCount: Int,
     val restoredBooksCount: Int,
+    val readingBooksCount: Int,
+    val finishedBooksCount: Int,
     val restoredTabsCount: Int,
 )
 
@@ -254,10 +260,7 @@ object BackupManager {
         val readerStyle = BackupReaderStyle(
             themeId = styleObj.stringOrDefault("themeId", "cream"),
             warmFilterPercent = styleObj.intOrDefault("warmFilterPercent", 10).coerceIn(0, 100),
-            fontFamily = enumValueOrDefault(
-                styleObj.stringOrNull("fontFamily"),
-                ReaderFontFamily.SERIF,
-            ),
+            fontFamily = parseReaderFontFamily(styleObj.stringOrNull("fontFamily")),
             fontSizeSp = styleObj.intOrDefault("fontSizeSp", 17).coerceIn(11, 32),
             lineHeightMultiplier = styleObj.floatOrDefault("lineHeightMultiplier", 1.62f)
                 .coerceIn(1.30f, 2.00f),
@@ -272,10 +275,7 @@ object BackupManager {
                 AppPreferences.DEFAULT_CUSTOM_THEME_COLOR_ARGB,
             ),
             applyCustomColorEverywhere = appObj.booleanOrDefault("applyCustomColorEverywhere", false),
-            libraryViewMode = enumValueOrDefault(
-                appObj.stringOrNull("libraryViewMode"),
-                LibraryViewMode.BOOKSHELF,
-            ),
+            libraryViewMode = parseLibraryViewMode(appObj.stringOrNull("libraryViewMode")),
             volumeButtonsTurnPage = appObj.booleanOrDefault("volumeButtonsTurnPage", false),
             tapToTurnEnabled = appObj.booleanOrDefault("tapToTurnEnabled", true),
             swipeToTurnEnabled = appObj.booleanOrDefault("swipeToTurnEnabled", true),
@@ -293,9 +293,11 @@ object BackupManager {
         val booksList = root.objectListOrEmpty("books").mapNotNull { item ->
             val title = item.stringOrNull("title")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val author = item.stringOrDefault("author", "")
-            val uriString = item.stringOrNull("uriString")?.takeIf { it.isNotBlank() }
+            val uriString = (item.stringOrNull("uriString") ?: item.stringOrNull("filePath"))
+                ?.takeIf { it.isNotBlank() }
                 ?: return@mapNotNull null
-            val format = enumValueOrNull<BookFormat>(item.stringOrNull("format"))
+            val fileName = item.stringOrNull("fileName")?.takeIf { it.isNotBlank() }
+            val format = parseBookFormat(item.stringOrNull("format"), fileName ?: uriString)
                 ?: return@mapNotNull null
 
             BackupBook(
@@ -305,7 +307,7 @@ object BackupManager {
                 seriesName = item.stringOrNull("seriesName"),
                 seriesIndex = item.intOrNull("seriesIndex"),
                 uriString = uriString,
-                fileName = item.stringOrNull("fileName")?.takeIf { it.isNotBlank() },
+                fileName = fileName,
                 format = format,
                 description = item.stringOrNull("description"),
                 publishYear = item.stringOrNull("publishYear"),
@@ -383,37 +385,72 @@ object BackupManager {
     private fun Map<String, Any?>.stringOrDefault(key: String, default: String): String =
         (this[key] as? String) ?: default
 
-    private fun Map<String, Any?>.intOrNull(key: String): Int? = (this[key] as? Number)?.toInt()
+    private fun Map<String, Any?>.intOrNull(key: String): Int? =
+        (this[key] as? Number)?.toInt() ?: (this[key] as? String)?.trim()?.toIntOrNull()
 
     private fun Map<String, Any?>.intOrDefault(key: String, default: Int): Int =
-        (this[key] as? Number)?.toInt() ?: default
+        intOrNull(key) ?: default
 
-    private fun Map<String, Any?>.longOrNull(key: String): Long? = (this[key] as? Number)?.toLong()
+    private fun Map<String, Any?>.longOrNull(key: String): Long? =
+        (this[key] as? Number)?.toLong() ?: (this[key] as? String)?.trim()?.toLongOrNull()
 
     private fun Map<String, Any?>.longOrDefault(key: String, default: Long): Long =
-        (this[key] as? Number)?.toLong() ?: default
+        longOrNull(key) ?: default
+
+    private fun Map<String, Any?>.floatOrDefault(key: String, default: Float): Float =
+        (this[key] as? Number)?.toFloat()
+            ?: (this[key] as? String)?.trim()?.toFloatOrNull()
+            ?: default
+
+    private fun Map<String, Any?>.booleanOrDefault(key: String, default: Boolean): Boolean =
+        when (val raw = this[key]) {
+            is Boolean -> raw
+            is String -> when (raw.trim().lowercase(Locale.ROOT)) {
+                "true", "1" -> true
+                "false", "0" -> false
+                else -> default
+            }
+
+            else -> default
+        }
 
     private fun parseBookStatus(raw: String?): BookStatus {
         val normalized = raw?.trim()?.uppercase(Locale.ROOT) ?: return BookStatus.NEW
         return when (normalized) {
-            "READING" -> BookStatus.READING
-            "FINISHED" -> BookStatus.FINISHED
-            "NEW", "UNREAD" -> BookStatus.NEW
+            "READING", "IN_PROGRESS", "STARTED" -> BookStatus.READING
+            "FINISHED", "COMPLETED", "READ" -> BookStatus.FINISHED
+            "NEW", "UNREAD", "NOT_STARTED" -> BookStatus.NEW
             else -> BookStatus.NEW
         }
     }
 
-    private fun Map<String, Any?>.floatOrDefault(key: String, default: Float): Float =
-        (this[key] as? Number)?.toFloat() ?: default
-
-    private fun Map<String, Any?>.booleanOrDefault(key: String, default: Boolean): Boolean =
-        (this[key] as? Boolean) ?: default
-
-    private inline fun <reified T : Enum<T>> enumValueOrNull(raw: String?): T? {
-        if (raw.isNullOrBlank()) return null
-        return enumValues<T>().firstOrNull { it.name.equals(raw, ignoreCase = true) }
+    private fun parseBookFormat(raw: String?, fallbackNameOrUri: String?): BookFormat? {
+        val normalized = raw?.trim()?.uppercase(Locale.ROOT)
+        val explicit = when (normalized) {
+            "EPUB" -> BookFormat.EPUB
+            "FB2" -> BookFormat.FB2
+            "TXT" -> BookFormat.TXT
+            "PDF" -> BookFormat.PDF
+            else -> null
+        }
+        if (explicit != null) return explicit
+        val decodedFallback = fallbackNameOrUri?.let {
+            BackupRestorePlanner.extractNormalizedFileName(it) ?: it
+        }
+        return BookMetadataExtractor.detectFormatByExtension(decodedFallback)
     }
 
-    private inline fun <reified T : Enum<T>> enumValueOrDefault(raw: String?, default: T): T =
-        enumValueOrNull<T>(raw) ?: default
+    private fun parseReaderFontFamily(raw: String?): ReaderFontFamily {
+        return when (raw?.trim()?.uppercase(Locale.ROOT)) {
+            "SANS_SERIF", "SANS" -> ReaderFontFamily.SANS_SERIF
+            else -> ReaderFontFamily.SERIF
+        }
+    }
+
+    private fun parseLibraryViewMode(raw: String?): LibraryViewMode {
+        return when (raw?.trim()?.uppercase(Locale.ROOT)) {
+            "LIST" -> LibraryViewMode.LIST
+            else -> LibraryViewMode.BOOKSHELF
+        }
+    }
 }

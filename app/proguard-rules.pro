@@ -20,10 +20,11 @@
     public static ** valueOf(java.lang.String);
 }
 
-# Keep XML / SAX parser handlers
+# Keep XML / SAX parser handlers & Backup models/codec
 -keep class * extends org.xml.sax.helpers.DefaultHandler { *; }
 -keep class ua.knyhochyt.reader.data.parser.** { *; }
 -keep class ua.knyhochyt.reader.data.content.** { *; }
+-keep class ua.knyhochyt.reader.data.backup.** { *; }
 
 # Keep Coil image loader classes
 -keep class coil.** { *; }
