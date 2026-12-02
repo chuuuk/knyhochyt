@@ -23,6 +23,8 @@ import ua.knyhochyt.reader.data.backup.BackupImportSummary
 import ua.knyhochyt.reader.data.backup.BackupManager
 import ua.knyhochyt.reader.data.backup.BackupPayload
 import ua.knyhochyt.reader.data.backup.BackupReaderStyle
+import ua.knyhochyt.reader.data.backup.BackupRestorePlanner
+import ua.knyhochyt.reader.data.backup.RestoredBookTarget
 import ua.knyhochyt.reader.data.content.BookContentCache
 import ua.knyhochyt.reader.data.content.BookContentParser
 import ua.knyhochyt.reader.data.content.BookDocument
@@ -176,16 +178,19 @@ class BookRepository(
                 BackupBook.fromEntity(
                     entity = book,
                     isLastRead = lastReadId != null && book.id == lastReadId,
+                    fileName = resolveExportDisplayName(book),
                 )
             }
             val backupTabs = tabs.map { tab ->
-                val uris = membershipsByTab[tab.id].orEmpty()
+                val memberIds = membershipsByTab[tab.id].orEmpty().sorted()
+                val uris = memberIds
                     .mapNotNull { bookId -> bookUriById[bookId] }
                     .distinct()
                 BackupCustomTab(
                     name = tab.name,
                     sortOrder = tab.sortOrder,
                     bookUris = uris,
+                    bookIds = memberIds,
                 )
             }
 
@@ -217,126 +222,125 @@ class BookRepository(
 
     suspend fun restoreBackupPayload(payload: BackupPayload): BackupImportSummary =
         withContext(Dispatchers.IO) {
-            // 1. Restore reading style
-            readerStyleDao.upsert(payload.readerStyle.toEntity())
+            scanMutex.withLock {
+                // 1. Restore reading style
+                readerStyleDao.upsert(payload.readerStyle.toEntity())
 
-            // 2. Restore app preferences
-            val s = payload.appSettings
-            preferences.setAppUiTheme(s.appUiTheme)
-            preferences.setCustomThemeColorArgb(s.customThemeColorArgb)
-            preferences.setApplyCustomColorEverywhere(s.applyCustomColorEverywhere)
-            preferences.setLibraryViewMode(s.libraryViewMode)
-            preferences.setVolumeButtonsTurnPage(s.volumeButtonsTurnPage)
-            preferences.setTapToTurnEnabled(s.tapToTurnEnabled)
-            preferences.setSwipeToTurnEnabled(s.swipeToTurnEnabled)
-            preferences.setInvertTapZones(s.invertTapZones)
-            preferences.setTapDeadZonePercent(s.tapDeadZonePercent)
-            preferences.setShowReaderProgressSlider(s.showReaderProgressSlider)
-            preferences.setAppLanguage(s.appLanguage)
-            preferences.setAutoAddBooksOnLaunch(s.autoAddBooksOnLaunch)
-            if (s.ignoredBookPaths.isNotEmpty()) {
-                preferences.addIgnoredBookPaths(s.ignoredBookPaths)
-            }
+                // 2. Restore app preferences
+                val s = payload.appSettings
+                preferences.setAppUiTheme(s.appUiTheme)
+                preferences.setCustomThemeColorArgb(s.customThemeColorArgb)
+                preferences.setApplyCustomColorEverywhere(s.applyCustomColorEverywhere)
+                preferences.setLibraryViewMode(s.libraryViewMode)
+                preferences.setVolumeButtonsTurnPage(s.volumeButtonsTurnPage)
+                preferences.setTapToTurnEnabled(s.tapToTurnEnabled)
+                preferences.setSwipeToTurnEnabled(s.swipeToTurnEnabled)
+                preferences.setInvertTapZones(s.invertTapZones)
+                preferences.setTapDeadZonePercent(s.tapDeadZonePercent)
+                preferences.setShowReaderProgressSlider(s.showReaderProgressSlider)
+                preferences.setAppLanguage(s.appLanguage)
+                preferences.setAutoAddBooksOnLaunch(s.autoAddBooksOnLaunch)
+                if (s.ignoredBookPaths.isNotEmpty()) {
+                    preferences.addIgnoredBookPaths(s.ignoredBookPaths)
+                }
 
-            // 3. Restore books & reading progress (merging cleanly with any already-present entries)
-            val existingBooks = bookDao.getAllBooksOnce().toMutableList()
-            val restoredIdByUri = HashMap<String, Long>()
-            var restoredLastReadId: Long? = null
-            var restoredBooksCount = 0
+                // 3. Plan flexible book matching (exact URI -> relative path -> filename -> title+author)
+                val existingBooks = bookDao.getAllBooksOnce()
+                val existingDisplayNames = buildOpaqueBookDisplayNameMap(existingBooks)
+                val existingTabs = customTabDao.getCustomTabsOnce()
 
-            for (backupBook in payload.books) {
-                val candidateEntity = BookEntity(
-                    title = backupBook.title,
-                    author = backupBook.author,
-                    seriesName = backupBook.seriesName,
-                    seriesIndex = backupBook.seriesIndex,
-                    uriString = backupBook.uriString,
-                    format = backupBook.format,
-                    coverPath = null,
-                    description = backupBook.description,
-                    publishYear = backupBook.publishYear,
-                    genre = backupBook.genre,
-                    status = backupBook.status,
-                    currentChapterIndex = backupBook.currentChapterIndex,
-                    currentPage = backupBook.currentPage,
-                    totalPages = backupBook.totalPages.coerceAtLeast(1),
-                    lastReadTimestamp = backupBook.lastReadTimestamp,
-                    addedAtLaunchCount = backupBook.addedAtLaunchCount,
+                val plan = BackupRestorePlanner.plan(
+                    payload = payload,
+                    existingBooks = existingBooks,
+                    existingTabs = existingTabs,
+                    existingBookDisplayNames = existingDisplayNames,
                 )
 
-                val existing = existingBooks.firstOrNull { it.uriString == backupBook.uriString }
-                    ?: existingBooks.firstOrNull { BookDeduplicator.areSameBook(it, candidateEntity) }
+                // 4. Apply updates to matched local books (preserving live URI, cover, and local ID)
+                for (updatedBook in plan.booksToUpdate) {
+                    bookDao.update(updatedBook)
+                }
 
-                val bookId = if (existing != null) {
-                    val merged = existing.copy(
-                        seriesName = existing.seriesName ?: backupBook.seriesName,
-                        seriesIndex = existing.seriesIndex ?: backupBook.seriesIndex,
-                        description = existing.description ?: backupBook.description,
-                        publishYear = existing.publishYear ?: backupBook.publishYear,
-                        genre = existing.genre ?: backupBook.genre,
-                        status = backupBook.status,
-                        currentChapterIndex = backupBook.currentChapterIndex,
-                        currentPage = backupBook.currentPage,
-                        totalPages = backupBook.totalPages.coerceAtLeast(1),
-                        lastReadTimestamp = backupBook.lastReadTimestamp,
-                    )
-                    bookDao.update(merged)
-                    existing.id
-                } else {
-                    val insertedId = bookDao.insert(candidateEntity)
+                // 5. Insert genuinely unmatched backup books and capture their new Room IDs
+                val insertedIdByIndex = HashMap<Int, Long>(plan.booksToInsert.size)
+                for ((index, bookToInsert) in plan.booksToInsert.withIndex()) {
+                    val insertedId = bookDao.insert(bookToInsert)
                     val resolvedId = if (insertedId > 0L) {
                         insertedId
                     } else {
-                        bookDao.getBookByUri(backupBook.uriString)?.id ?: 0L
+                        bookDao.getBookByUri(bookToInsert.uriString)?.id ?: 0L
                     }
                     if (resolvedId > 0L) {
-                        existingBooks.add(candidateEntity.copy(id = resolvedId))
-                    }
-                    resolvedId
-                }
-
-                if (bookId > 0L) {
-                    restoredIdByUri[backupBook.uriString] = bookId
-                    restoredBooksCount++
-                    if (backupBook.isLastRead && backupBook.status == BookStatus.READING) {
-                        restoredLastReadId = bookId
+                        insertedIdByIndex[index] = resolvedId
                     }
                 }
-            }
 
-            if (restoredLastReadId != null) {
-                preferences.setLastReadBookId(restoredLastReadId)
-            }
-            if (restoredBooksCount > 0) {
-                preferences.markFolderOnboardingCompleted()
-            }
+                fun resolveTargetBookId(target: RestoredBookTarget): Long? = when (target) {
+                    is RestoredBookTarget.Existing -> target.bookId
+                    is RestoredBookTarget.NewInsert -> insertedIdByIndex[target.insertIndex]
+                }
 
-            // 4. Restore custom shelves / tabs & memberships
-            val existingTabs = customTabDao.getCustomTabsOnce().toMutableList()
-            var restoredTabsCount = 0
-            for (backupTab in payload.customTabs) {
-                val cleanName = LibraryShelfManager.sanitizeTabName(backupTab.name)
-                if (cleanName.isEmpty()) continue
-                val tabId = existingTabs.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }?.id
-                    ?: run {
+                val restoredLastReadId = plan.lastReadTarget?.let(::resolveTargetBookId)
+                if (restoredLastReadId != null) {
+                    preferences.setLastReadBookId(restoredLastReadId)
+                }
+                if (plan.restoredBooksCount > 0) {
+                    preferences.markFolderOnboardingCompleted()
+                }
+
+                // 6. Restore custom shelves / tabs and bind memberships to matched local book IDs
+                var restoredTabsCount = 0
+                for (plannedTab in plan.customTabs) {
+                    val tabId = plannedTab.existingTabId ?: run {
                         val nextOrder = (customTabDao.getMaxSortOrder() ?: -1) + 1
-                        val newTab = CustomTabEntity(name = cleanName, sortOrder = nextOrder)
-                        val newId = customTabDao.insertTab(newTab)
-                        existingTabs.add(newTab.copy(id = newId))
-                        newId
+                        customTabDao.insertTab(
+                            CustomTabEntity(
+                                name = plannedTab.name,
+                                sortOrder = nextOrder,
+                            ),
+                        )
                     }
-                restoredTabsCount++
-                for (bookUri in backupTab.bookUris) {
-                    val bookId = restoredIdByUri[bookUri] ?: continue
-                    customTabDao.addBookToTab(BookCustomTabCrossRef(bookId = bookId, tabId = tabId))
+                    restoredTabsCount++
+                    for (bookTarget in plannedTab.bookTargets) {
+                        val bookId = resolveTargetBookId(bookTarget) ?: continue
+                        customTabDao.addBookToTab(BookCustomTabCrossRef(bookId = bookId, tabId = tabId))
+                    }
                 }
-            }
 
-            BackupImportSummary(
-                restoredBooksCount = restoredBooksCount,
-                restoredTabsCount = restoredTabsCount,
-            )
+                BackupImportSummary(
+                    restoredBooksCount = plan.restoredBooksCount,
+                    restoredTabsCount = restoredTabsCount,
+                )
+            }
         }
+
+    private fun resolveExportDisplayName(book: BookEntity): String? {
+        BackupRestorePlanner.extractNormalizedFileName(book.uriString)?.let { return it }
+        return try {
+            val uri = Uri.parse(book.uriString)
+            BookMetadataExtractor.resolveDisplayName(context, uri)
+                .takeIf { it.isNotBlank() && it != "book" }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun buildOpaqueBookDisplayNameMap(books: List<BookEntity>): Map<Long, String> {
+        val map = HashMap<Long, String>()
+        for (book in books) {
+            if (BackupRestorePlanner.extractNormalizedFileName(book.uriString) != null) continue
+            try {
+                val uri = Uri.parse(book.uriString)
+                val resolved = BookMetadataExtractor.resolveDisplayName(context, uri)
+                if (resolved.isNotBlank() && resolved != "book") {
+                    map[book.id] = resolved
+                }
+            } catch (_: Exception) {
+                // Best-effort lookup for opaque content:// URIs
+            }
+        }
+        return map
+    }
 
     suspend fun downloadUpdateApk(
         release: GitHubReleaseInfo,
@@ -979,11 +983,11 @@ class BookRepository(
 
         val existingBooks = bookDao.getAllBooksOnce()
         val existingByUri = existingBooks.associateBy { it.uriString }
-        val existingIds = existingBooks.mapTo(HashSet()) { it.id }
 
         val currentLaunchCount = preferences.getAppLaunchCount()
         val candidateEntities = mutableListOf<BookEntity>()
         val candidateCovers = HashMap<String, Pair<ByteArray, String>>()
+        val candidateDisplayNames = HashMap<String, String>()
         var skipped = 0
 
         for ((file, format) in discoveredFiles) {
@@ -991,30 +995,12 @@ class BookRepository(
             val uriStr = fileUri.toString()
             val existing = existingByUri[uriStr]
             if (existing != null) {
-                // Lazily backfill description/year/genre if missing on already-imported FB2/EPUB
-                if ((format == BookFormat.FB2 || format == BookFormat.EPUB) &&
-                    existing.description == null &&
-                    existing.publishYear == null &&
-                    existing.genre == null
-                ) {
-                    val metadata = BookMetadataExtractor.extract(
-                        context = context,
-                        uri = fileUri,
-                        format = format,
-                        displayName = file.name,
-                    )
-                    if (metadata.description != null ||
-                        metadata.publishYear != null ||
-                        metadata.genre != null
-                    ) {
-                        bookDao.updateBookMetadataDetails(
-                            bookId = existing.id,
-                            description = metadata.description,
-                            publishYear = metadata.publishYear,
-                            genre = metadata.genre,
-                        )
-                    }
-                }
+                backfillExistingBookMetadataAndCover(
+                    existing = existing,
+                    uri = fileUri,
+                    format = format,
+                    displayName = file.name,
+                )
                 skipped++
                 continue
             }
@@ -1028,6 +1014,7 @@ class BookRepository(
             metadata.coverBytes?.let { bytes ->
                 candidateCovers[uriStr] = bytes to metadata.coverExtension
             }
+            candidateDisplayNames[uriStr] = file.name
             candidateEntities.add(
                 BookEntity(
                     id = 0L,
@@ -1056,27 +1043,19 @@ class BookRepository(
             return FolderScanResult(0, skipped)
         }
 
-        // Pass existing + discovered books through BookDeduplicator so only best-format unique books are imported
-        val deduplicatedWinners = BookDeduplicator.deduplicate(existingBooks + candidateEntities)
-        var imported = 0
-        for (winner in deduplicatedWinners) {
-            if (winner.id != 0L && winner.id in existingIds) continue
-            if (existingByUri.containsKey(winner.uriString)) {
-                skipped++
-                continue
-            }
-            val coverPath = candidateCovers[winner.uriString]?.let { (bytes, ext) ->
-                saveCoverImage(winner.uriString, bytes, ext)
-            }
-            val inserted = bookDao.insert(winner.copy(coverPath = coverPath))
-            if (inserted > 0L) imported++ else skipped++
-        }
+        val result = commitScannedCandidates(
+            existingBooks = existingBooks,
+            candidateEntities = candidateEntities,
+            candidateCovers = candidateCovers,
+            candidateDisplayNames = candidateDisplayNames,
+            initialSkipped = skipped,
+        )
 
         if (markOnboarding) {
             preferences.markFolderOnboardingCompleted()
         }
 
-        return FolderScanResult(imported, skipped)
+        return result
     }
 
     /**
@@ -1117,9 +1096,9 @@ class BookRepository(
         val currentLaunchCount = preferences.getAppLaunchCount()
         val existingBooks = bookDao.getAllBooksOnce()
         val existingByUri = existingBooks.associateBy { it.uriString }
-        val existingIds = existingBooks.mapTo(HashSet()) { it.id }
         val candidateEntities = mutableListOf<BookEntity>()
         val candidateCovers = HashMap<String, Pair<ByteArray, String>>()
+        val candidateDisplayNames = HashMap<String, String>()
         var skipped = 0
 
         suspend fun walk(dir: DocumentFile, depth: Int) {
@@ -1146,30 +1125,12 @@ class BookRepository(
                         }
                         val existing = existingByUri[uriStr]
                         if (existing != null) {
-                            // Lazily backfill description/year/genre for previously imported FB2/EPUB books
-                            if ((format == BookFormat.FB2 || format == BookFormat.EPUB) &&
-                                existing.description == null &&
-                                existing.publishYear == null &&
-                                existing.genre == null
-                            ) {
-                                val metadata = BookMetadataExtractor.extract(
-                                    context = context,
-                                    uri = child.uri,
-                                    format = format,
-                                    displayName = childName,
-                                )
-                                if (metadata.description != null ||
-                                    metadata.publishYear != null ||
-                                    metadata.genre != null
-                                ) {
-                                    bookDao.updateBookMetadataDetails(
-                                        bookId = existing.id,
-                                        description = metadata.description,
-                                        publishYear = metadata.publishYear,
-                                        genre = metadata.genre,
-                                    )
-                                }
-                            }
+                            backfillExistingBookMetadataAndCover(
+                                existing = existing,
+                                uri = child.uri,
+                                format = format,
+                                displayName = childName,
+                            )
                             skipped++
                         } else {
                             val metadata = BookMetadataExtractor.extract(
@@ -1181,6 +1142,7 @@ class BookRepository(
                             metadata.coverBytes?.let { bytes ->
                                 candidateCovers[uriStr] = bytes to metadata.coverExtension
                             }
+                            candidateDisplayNames[uriStr] = childName
                             candidateEntities.add(
                                 BookEntity(
                                     id = 0L,
@@ -1213,7 +1175,132 @@ class BookRepository(
             return FolderScanResult(0, skipped)
         }
 
-        val deduplicatedWinners = BookDeduplicator.deduplicate(existingBooks + candidateEntities)
+        return commitScannedCandidates(
+            existingBooks = existingBooks,
+            candidateEntities = candidateEntities,
+            candidateCovers = candidateCovers,
+            candidateDisplayNames = candidateDisplayNames,
+            initialSkipped = skipped,
+        )
+    }
+
+    /**
+     * Backfills missing description/year/genre and cached cover for an existing scanned book
+     * without ever modifying its reading progress, status, or timestamps.
+     */
+    private suspend fun backfillExistingBookMetadataAndCover(
+        existing: BookEntity,
+        uri: Uri,
+        format: BookFormat,
+        displayName: String,
+    ) {
+        val needsDetails = (format == BookFormat.FB2 || format == BookFormat.EPUB) &&
+            existing.description == null &&
+            existing.publishYear == null &&
+            existing.genre == null
+        val needsCover = existing.coverPath == null || !File(existing.coverPath).exists()
+        if (!needsDetails && !needsCover) return
+
+        val metadata = BookMetadataExtractor.extract(
+            context = context,
+            uri = uri,
+            format = format,
+            displayName = displayName,
+        )
+        if (needsDetails && (metadata.description != null ||
+                metadata.publishYear != null ||
+                metadata.genre != null)
+        ) {
+            bookDao.updateBookMetadataDetails(
+                bookId = existing.id,
+                description = metadata.description,
+                publishYear = metadata.publishYear,
+                genre = metadata.genre,
+            )
+        }
+        if (needsCover) {
+            metadata.coverBytes?.let { bytes ->
+                val savedCover = saveCoverImage(existing.uriString, bytes, metadata.coverExtension)
+                if (savedCover != null) {
+                    bookDao.updateBookCoverPath(existing.id, savedCover)
+                }
+            }
+        }
+    }
+
+    /**
+     * Commits newly scanned book candidates into Room:
+     * 1. Rebinds any existing book whose old URI is inaccessible (e.g. restored from a JSON backup
+     *    before scanning the folder) to the live newly scanned URI & cover while preserving its
+     *    local `id`, reading status, progress, `lastReadTimestamp`, and custom shelf memberships.
+     * 2. Deduplicates remaining candidates against existing books via [BookDeduplicator] and inserts
+     *    only genuinely new unique books.
+     */
+    private suspend fun commitScannedCandidates(
+        existingBooks: List<BookEntity>,
+        candidateEntities: List<BookEntity>,
+        candidateCovers: Map<String, Pair<ByteArray, String>>,
+        candidateDisplayNames: Map<String, String>,
+        initialSkipped: Int,
+    ): FolderScanResult {
+        val updatedExistingBooks = existingBooks.toMutableList()
+        val existingByUri = updatedExistingBooks.associateBy { it.uriString }.toMutableMap()
+        val existingIds = updatedExistingBooks.mapTo(HashSet()) { it.id }
+
+        val inaccessibleExisting = updatedExistingBooks
+            .filter { checkBookFileExistence(it) != FileExistenceStatus.EXISTS }
+            .toMutableList()
+        val existingDisplayNames = if (inaccessibleExisting.isNotEmpty()) {
+            buildOpaqueBookDisplayNameMap(inaccessibleExisting)
+        } else {
+            emptyMap()
+        }
+
+        val remainingCandidates = mutableListOf<BookEntity>()
+        var skipped = initialSkipped
+
+        for (candidate in candidateEntities) {
+            if (inaccessibleExisting.isNotEmpty() && !existingByUri.containsKey(candidate.uriString)) {
+                val rebindTarget = BackupRestorePlanner.findBestMatchingBookForScanRebind(
+                    scannedUri = candidate.uriString,
+                    scannedDisplayName = candidateDisplayNames[candidate.uriString],
+                    scannedCandidate = candidate,
+                    inaccessibleExistingBooks = inaccessibleExisting,
+                    existingBookDisplayNames = existingDisplayNames,
+                )
+                if (rebindTarget != null) {
+                    val coverPath = rebindTarget.coverPath?.takeIf { File(it).exists() }
+                        ?: candidateCovers[candidate.uriString]?.let { (bytes, ext) ->
+                            saveCoverImage(candidate.uriString, bytes, ext)
+                        }
+                    val rebound = rebindTarget.copy(
+                        uriString = candidate.uriString,
+                        format = candidate.format,
+                        coverPath = coverPath,
+                        seriesName = rebindTarget.seriesName ?: candidate.seriesName,
+                        seriesIndex = rebindTarget.seriesIndex ?: candidate.seriesIndex,
+                        description = rebindTarget.description ?: candidate.description,
+                        publishYear = rebindTarget.publishYear ?: candidate.publishYear,
+                        genre = rebindTarget.genre ?: candidate.genre,
+                    )
+                    bookDao.update(rebound)
+                    inaccessibleExisting.removeAll { it.id == rebindTarget.id }
+                    existingByUri.remove(rebindTarget.uriString)
+                    existingByUri[rebound.uriString] = rebound
+                    val idx = updatedExistingBooks.indexOfFirst { it.id == rebindTarget.id }
+                    if (idx >= 0) updatedExistingBooks[idx] = rebound
+                    skipped++
+                    continue
+                }
+            }
+            remainingCandidates.add(candidate)
+        }
+
+        if (remainingCandidates.isEmpty()) {
+            return FolderScanResult(0, skipped)
+        }
+
+        val deduplicatedWinners = BookDeduplicator.deduplicate(updatedExistingBooks + remainingCandidates)
         var imported = 0
         for (winner in deduplicatedWinners) {
             if (winner.id != 0L && winner.id in existingIds) continue

@@ -301,6 +301,7 @@ fun KnyhochytRoot(
                                         isScanning = uiState.isScanning,
                                         isScanningDevice = uiState.isScanningDevice,
                                         isBackupBusy = uiState.isBackupBusy,
+                                        backupRestoreVersion = uiState.backupRestoreVersion,
                                         updateState = uiState.updateState,
                                         onBack = {
                                             settingsPreviewWarmFilter = null

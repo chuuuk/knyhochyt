@@ -14,7 +14,8 @@ internal object SimpleJsonCodec {
     }
 
     fun parse(json: String): Any? {
-        val parser = Parser(json)
+        val cleaned = json.removePrefix("\uFEFF")
+        val parser = Parser(cleaned)
         val result = parser.parseValue()
         parser.skipWhitespace()
         if (!parser.isAtEnd()) {

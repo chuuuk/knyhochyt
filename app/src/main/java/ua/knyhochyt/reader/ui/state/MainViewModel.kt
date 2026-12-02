@@ -104,6 +104,7 @@ data class ReaderUiState(
     val isScanning: Boolean = false,
     val isScanningDevice: Boolean = false,
     val isBackupBusy: Boolean = false,
+    val backupRestoreVersion: Int = 0,
     val updateState: AppUpdateUiState = AppUpdateUiState(),
     val toastNotice: ToastNotice? = null,
     val appSettings: AppSettingsState = AppSettingsState(),
@@ -977,11 +978,41 @@ class MainViewModel(
             val result = repository.importBackupFromUri(uri)
             val refreshedSettings = preferences.loadAppSettings()
             val refreshedLastBookId = repository.getLastReadBookId()
-            _uiState.update {
-                it.copy(
+            val hasReadingBooks = repository.hasAnyReadingBooks()
+            if (result.isSuccess) {
+                // Invalidate in-memory reader/pagination state so reopening any restored book
+                // immediately opens at the restored chapter/page instead of a stale cached page.
+                activeDocumentState.value = null
+                activeCacheKey = null
+                anchorBookId = null
+                anchorCharOffset = null
+                lastPaginatedBookId = null
+            }
+            _uiState.update { state ->
+                val nextTabKey = if (
+                    result.isSuccess &&
+                    hasReadingBooks &&
+                    state.selectedTabKey == DefaultLibraryTab.NEW.key
+                ) {
+                    DefaultLibraryTab.READING.key
+                } else {
+                    state.selectedTabKey
+                }
+                state.copy(
                     isBackupBusy = false,
+                    backupRestoreVersion = if (result.isSuccess) {
+                        state.backupRestoreVersion + 1
+                    } else {
+                        state.backupRestoreVersion
+                    },
                     appSettings = refreshedSettings,
-                    activeBookId = it.activeBookId ?: refreshedLastBookId,
+                    activeBookId = if (result.isSuccess) {
+                        refreshedLastBookId ?: state.activeBookId
+                    } else {
+                        state.activeBookId
+                    },
+                    paginatedBook = if (result.isSuccess) null else state.paginatedBook,
+                    selectedTabKey = nextTabKey,
                 )
             }
             if (result.isSuccess) {

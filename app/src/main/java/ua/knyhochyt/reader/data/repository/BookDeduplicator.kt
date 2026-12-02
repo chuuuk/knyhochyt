@@ -426,7 +426,10 @@ object BookDeduplicator {
     }
 
     private fun hasReadingProgress(book: BookEntity): Boolean =
-        book.progressPercent > 0 || book.currentPage > 0 || book.lastReadTimestamp > 0L
+        book.status != ua.knyhochyt.reader.data.local.BookStatus.NEW ||
+            book.progressPercent > 0 ||
+            book.currentPage > 0 ||
+            book.lastReadTimestamp > 0L
 
     private fun metadataRichnessScore(book: BookEntity): Int {
         var score = 0

@@ -219,6 +219,8 @@
 
     <!-- Human-Friendly Changelog (zero jargon) -->
     <string name="changelog_title">What\'s new</string>
+    <string name="changelog_v101_title">Version 1.0.1</string>
+    <string name="changelog_v101_items" formatted="false">• Fixed JSON backup restore after reinstalling the app: reading progress, the “Reading” shelf, finished books, and custom shelves now reliably match scanned files</string>
     <string name="changelog_v100_public_title">Version 1.0.0</string>
     <string name="changelog_v100_public_items" formatted="false">• First public release of Knyhochyt — a minimalist offline e-book reader supporting EPUB, FB2, TXT, and PDF\n• Bookshelf and list views, custom shelves, global library search, smart duplicate removal, and two-way file sync\n• Customizable reading experience: 5 page colors, warm night light, typography, margins, line spacing, and edge dead-zone control\n• 6 app UI themes plus a custom HSV color picker with an “Apply everywhere” soft reading page mode\n• Local JSON backup &amp; restore for all settings, shelves, and reading progress\n• Built-in GitHub Releases update checker and in-app installer</string>
 

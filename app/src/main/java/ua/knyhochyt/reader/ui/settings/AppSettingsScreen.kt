@@ -178,6 +178,7 @@ fun AppSettingsScreen(
     isScanning: Boolean,
     isScanningDevice: Boolean,
     isBackupBusy: Boolean,
+    backupRestoreVersion: Int,
     updateState: AppUpdateUiState,
     onBack: () -> Unit,
     onSaveSettings: (GlobalReaderStyleEntity, AppSettingsState) -> Unit,
@@ -270,6 +271,21 @@ fun AppSettingsScreen(
                 autoAddBooksOnLaunch = savedAppSettings.autoAddBooksOnLaunch,
             ),
         )
+    }
+
+    // Sync full draft immediately after a JSON backup restore completes
+    LaunchedEffect(backupRestoreVersion) {
+        if (backupRestoreVersion > 0) {
+            draft = SettingsDraft(savedStyle, savedAppSettings)
+        }
+    }
+    // Keep draft.style aligned whenever Room emits an externally updated style (e.g. backup restore)
+    var lastObservedSavedStyle by remember { mutableStateOf(savedStyle) }
+    LaunchedEffect(savedStyle) {
+        if (savedStyle != lastObservedSavedStyle) {
+            lastObservedSavedStyle = savedStyle
+            draft = draft.copy(style = savedStyle)
+        }
     }
 
     // Intercept Back press when any settings modal is open
@@ -1864,9 +1880,14 @@ private fun AppAboutModalSheet(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ChangelogVersionCard(
+                            title = appString(R.string.changelog_v101_title),
+                            body = appString(R.string.changelog_v101_items),
+                            isLatest = true,
+                        )
+                        ChangelogVersionCard(
                             title = appString(R.string.changelog_v100_public_title),
                             body = appString(R.string.changelog_v100_public_items),
-                            isLatest = true,
+                            isLatest = false,
                         )
                     }
                 }

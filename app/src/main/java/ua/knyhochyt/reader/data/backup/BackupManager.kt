@@ -83,11 +83,13 @@ data class BackupAppSettings(
 }
 
 data class BackupBook(
+    val id: Long? = null,
     val title: String,
     val author: String,
     val seriesName: String? = null,
     val seriesIndex: Int? = null,
     val uriString: String,
+    val fileName: String? = null,
     val format: BookFormat,
     val description: String? = null,
     val publishYear: String? = null,
@@ -101,12 +103,18 @@ data class BackupBook(
     val isLastRead: Boolean = false,
 ) {
     companion object {
-        fun fromEntity(entity: BookEntity, isLastRead: Boolean): BackupBook = BackupBook(
+        fun fromEntity(
+            entity: BookEntity,
+            isLastRead: Boolean,
+            fileName: String? = null,
+        ): BackupBook = BackupBook(
+            id = entity.id.takeIf { it > 0L },
             title = entity.title,
             author = entity.author,
             seriesName = entity.seriesName,
             seriesIndex = entity.seriesIndex,
             uriString = entity.uriString,
+            fileName = fileName?.takeIf { it.isNotBlank() },
             format = entity.format,
             description = entity.description,
             publishYear = entity.publishYear,
@@ -126,6 +134,7 @@ data class BackupCustomTab(
     val name: String,
     val sortOrder: Int = 0,
     val bookUris: List<String> = emptyList(),
+    val bookIds: List<Long> = emptyList(),
 )
 
 data class BackupPayload(
@@ -208,14 +217,19 @@ object BackupManager {
                     "lastReadTimestamp" to book.lastReadTimestamp,
                     "addedAtLaunchCount" to book.addedAtLaunchCount,
                     "isLastRead" to book.isLastRead,
-                )
+                ).apply {
+                    if (book.id != null) put("id", book.id)
+                    if (!book.fileName.isNullOrBlank()) put("fileName", book.fileName)
+                }
             },
             "customTabs" to payload.customTabs.map { tab ->
                 linkedMapOf<String, Any?>(
                     "name" to tab.name,
                     "sortOrder" to tab.sortOrder,
                     "bookUris" to tab.bookUris,
-                )
+                ).apply {
+                    if (tab.bookIds.isNotEmpty()) put("bookIds", tab.bookIds)
+                }
             },
         )
         return SimpleJsonCodec.stringify(root, prettyIndent = 2)
@@ -285,16 +299,18 @@ object BackupManager {
                 ?: return@mapNotNull null
 
             BackupBook(
+                id = item.longOrNull("id")?.takeIf { it > 0L },
                 title = title,
                 author = author,
                 seriesName = item.stringOrNull("seriesName"),
                 seriesIndex = item.intOrNull("seriesIndex"),
                 uriString = uriString,
+                fileName = item.stringOrNull("fileName")?.takeIf { it.isNotBlank() },
                 format = format,
                 description = item.stringOrNull("description"),
                 publishYear = item.stringOrNull("publishYear"),
                 genre = item.stringOrNull("genre"),
-                status = enumValueOrDefault(item.stringOrNull("status"), BookStatus.NEW),
+                status = parseBookStatus(item.stringOrNull("status")),
                 currentChapterIndex = item.intOrDefault("currentChapterIndex", 0).coerceAtLeast(0),
                 currentPage = item.intOrDefault("currentPage", 0).coerceAtLeast(0),
                 totalPages = item.intOrDefault("totalPages", 1).coerceAtLeast(1),
@@ -311,6 +327,7 @@ object BackupManager {
                 name = name,
                 sortOrder = item.intOrDefault("sortOrder", 0),
                 bookUris = item.stringListOrEmpty("bookUris"),
+                bookIds = item.longListOrEmpty("bookIds"),
             )
         }
 
@@ -356,6 +373,11 @@ object BackupManager {
         return raw.mapNotNull { it as? String }
     }
 
+    private fun Map<String, Any?>.longListOrEmpty(key: String): List<Long> {
+        val raw = this[key] as? List<*> ?: return emptyList()
+        return raw.mapNotNull { (it as? Number)?.toLong()?.takeIf { id -> id > 0L } }
+    }
+
     private fun Map<String, Any?>.stringOrNull(key: String): String? = this[key] as? String
 
     private fun Map<String, Any?>.stringOrDefault(key: String, default: String): String =
@@ -366,8 +388,20 @@ object BackupManager {
     private fun Map<String, Any?>.intOrDefault(key: String, default: Int): Int =
         (this[key] as? Number)?.toInt() ?: default
 
+    private fun Map<String, Any?>.longOrNull(key: String): Long? = (this[key] as? Number)?.toLong()
+
     private fun Map<String, Any?>.longOrDefault(key: String, default: Long): Long =
         (this[key] as? Number)?.toLong() ?: default
+
+    private fun parseBookStatus(raw: String?): BookStatus {
+        val normalized = raw?.trim()?.uppercase(Locale.ROOT) ?: return BookStatus.NEW
+        return when (normalized) {
+            "READING" -> BookStatus.READING
+            "FINISHED" -> BookStatus.FINISHED
+            "NEW", "UNREAD" -> BookStatus.NEW
+            else -> BookStatus.NEW
+        }
+    }
 
     private fun Map<String, Any?>.floatOrDefault(key: String, default: Float): Float =
         (this[key] as? Number)?.toFloat() ?: default
