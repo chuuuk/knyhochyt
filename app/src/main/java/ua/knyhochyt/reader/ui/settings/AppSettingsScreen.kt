@@ -1880,9 +1880,14 @@ private fun AppAboutModalSheet(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ChangelogVersionCard(
+                            title = appString(R.string.changelog_v102_title),
+                            body = appString(R.string.changelog_v102_items),
+                            isLatest = true,
+                        )
+                        ChangelogVersionCard(
                             title = appString(R.string.changelog_v101_title),
                             body = appString(R.string.changelog_v101_items),
-                            isLatest = true,
+                            isLatest = false,
                         )
                         ChangelogVersionCard(
                             title = appString(R.string.changelog_v100_public_title),

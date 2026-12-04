@@ -726,4 +726,77 @@ class BackupAndUpdaterTest {
             tab.bookTargets.toSet(),
         )
     }
+
+    @Test
+    fun backupExportPreservesAllReadingFieldsProgressPercentLastReadBookIdAndPromotesInconsistentStatus() {
+        val readingEntity = BookEntity(
+            id = 12L,
+            title = "Тіні забутих предків",
+            author = "Михайло Коцюбинський",
+            uriString = "file:///storage/emulated/0/Books/tini.fb2",
+            format = BookFormat.FB2,
+            status = BookStatus.READING,
+            currentChapterIndex = 4,
+            currentPage = 65,
+            totalPages = 130,
+            lastReadTimestamp = 1_733_140_123_000L,
+            addedAtLaunchCount = 1,
+        )
+        // Edge case: entity with currentPage > 0 but status still NEW must export as READING
+        val progressedNewEntity = BookEntity(
+            id = 15L,
+            title = "Лісова пісня",
+            author = "Леся Українка",
+            uriString = "file:///storage/emulated/0/Books/lisova.epub",
+            format = BookFormat.EPUB,
+            status = BookStatus.NEW,
+            currentChapterIndex = 2,
+            currentPage = 40,
+            totalPages = 100,
+            lastReadTimestamp = 1_733_130_000_000L,
+        )
+
+        val backupBook1 = BackupBook.fromEntity(readingEntity, isLastRead = true, fileName = "tini.fb2")
+        val backupBook2 = BackupBook.fromEntity(progressedNewEntity, isLastRead = false, fileName = "lisova.epub")
+
+        assertEquals(BookStatus.READING, backupBook1.status)
+        assertEquals(50, backupBook1.progressPercent)
+        assertEquals(BookStatus.READING, backupBook2.status)
+        assertEquals(40, backupBook2.progressPercent)
+
+        val payload = BackupPayload(
+            schemaVersion = BackupPayload.CURRENT_SCHEMA_VERSION,
+            exportedAtEpochMs = 1_733_140_200_000L,
+            appVersionName = "1.0.1",
+            readerStyle = BackupReaderStyle(),
+            appSettings = BackupAppSettings(),
+            books = listOf(backupBook1, backupBook2),
+            customTabs = listOf(
+                BackupCustomTab(
+                    name = "Читати далі",
+                    sortOrder = 0,
+                    bookUris = listOf(readingEntity.uriString),
+                    bookIds = listOf(readingEntity.id),
+                ),
+            ),
+            lastReadBookId = 12L,
+        )
+
+        val json = BackupManager.serialize(payload)
+        assertTrue(json.contains("\"status\": \"READING\""))
+        assertTrue(json.contains("\"progressPercent\": 50"))
+        assertTrue(json.contains("\"lastReadBookId\": 12"))
+        assertTrue(json.contains("\"fileName\": \"tini.fb2\""))
+        assertTrue(json.contains("\"currentPage\": 65"))
+
+        val decoded = BackupManager.deserialize(json)
+        assertEquals(12L, decoded.lastReadBookId)
+        assertEquals(2, decoded.books.size)
+        assertEquals(2, decoded.books.count { it.status == BookStatus.READING })
+        assertEquals(65, decoded.books[0].currentPage)
+        assertEquals(4, decoded.books[0].currentChapterIndex)
+        assertEquals(1_733_140_123_000L, decoded.books[0].lastReadTimestamp)
+        assertTrue(decoded.books[0].isLastRead)
+        assertEquals(listOf(12L), decoded.customTabs.single().bookIds)
+    }
 }

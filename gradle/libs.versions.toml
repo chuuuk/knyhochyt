@@ -1,6 +1,6 @@
 [versions]
-appVersionCode = "3"
-appVersionName = "1.0.1"
+appVersionCode = "6"
+appVersionName = "1.0.2"
 agp = "9.5.1"
 kotlin = "2.2.10"
 ksp = "2.3.4"

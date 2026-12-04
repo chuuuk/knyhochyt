@@ -255,6 +255,7 @@ object BackupRestorePlanner {
                 totalPages = normalizedProgress.totalPages,
                 lastReadTimestamp = normalizedProgress.lastReadTimestamp,
                 addedAtLaunchCount = backupBook.addedAtLaunchCount,
+                currentCharOffset = normalizedProgress.charOffset,
             )
 
             val matchedExistingIdx = findBestMatchingBookIndexPreferringAccessible(
@@ -673,6 +674,7 @@ object BackupRestorePlanner {
         val currentPage: Int,
         val totalPages: Int,
         val lastReadTimestamp: Long,
+        val charOffset: Int,
     ) {
         val progressPercent: Int
             get() = if (totalPages <= 0) {
@@ -714,6 +716,11 @@ object BackupRestorePlanner {
             currentPage = resolvedPage,
             totalPages = safeTotal,
             lastReadTimestamp = safeTimestamp,
+            charOffset = if (resolvedStatus == BookStatus.NEW) {
+                BookEntity.NO_CHAR_OFFSET
+            } else {
+                backup.currentCharOffset.takeIf { it >= 0 } ?: BookEntity.NO_CHAR_OFFSET
+            },
         )
     }
 
@@ -768,6 +775,7 @@ object BackupRestorePlanner {
                 totalPages = progress.totalPages,
                 lastReadTimestamp = progress.lastReadTimestamp,
                 addedAtLaunchCount = minOf(existing.addedAtLaunchCount, backup.addedAtLaunchCount),
+                currentCharOffset = progress.charOffset,
             )
         } else {
             base

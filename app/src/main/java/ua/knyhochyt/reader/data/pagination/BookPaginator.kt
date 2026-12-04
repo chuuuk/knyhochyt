@@ -113,17 +113,50 @@ data class PaginatedBook(
     }
 
     /**
-     * Finds the 1-based page containing [charOffset] so repaginating on font/orientation change
-     * or when progressive background pagination finishes keeps the reader on the exact same spot.
+     * Finds the 1-based page containing [charOffset] so reopening the book, finishing progressive
+     * pagination, or changing font/margins/orientation always lands on the exact same page with zero drift.
+     *
+     * Resolution rules:
+     * 1. When [preferredChapterIndex] is provided and [charOffset] lies inside that chapter's range,
+     *    restrict matching to that chapter so chapter-boundary offsets never drift across chapters.
+     * 2. Prefer exact half-open interval match: `savedOffset in page.startCharOffset until page.endCharOffset`.
+     * 3. Next, match exact start boundary (`page.startCharOffset == savedOffset`, e.g. empty/PDF pages).
+     * 4. Fallback to `lastOrNull { it.startCharOffset <= savedOffset } ?: first()`.
      */
-    fun findPageForCharOffset(charOffset: Int): Int {
+    fun findPageForCharOffset(
+        charOffset: Int,
+        preferredChapterIndex: Int? = null,
+    ): Int {
         if (pages.isEmpty()) return 1
         val clamped = charOffset.coerceAtLeast(0)
-        // Prefer the last page whose startCharOffset <= clamped so exact page-start boundaries
-        // (e.g. chapter start == previous chapter end) always resolve forward cleanly.
-        val match = pages.lastOrNull { it.startCharOffset <= clamped }
-            ?: pages.first()
-        return match.globalPageNumber
+
+        val candidates = if (preferredChapterIndex != null) {
+            val chPages = pages.filter { it.chapterIndex == preferredChapterIndex }
+            if (chPages.isNotEmpty()) {
+                val chStart = chPages.first().startCharOffset
+                val chEnd = chPages.maxOf { it.endCharOffset }
+                if (clamped in chStart..chEnd) chPages else pages
+            } else {
+                pages
+            }
+        } else {
+            pages
+        }
+
+        val exactRangeMatch = candidates.firstOrNull { page ->
+            page.endCharOffset > page.startCharOffset &&
+                clamped in page.startCharOffset until page.endCharOffset
+        }
+        if (exactRangeMatch != null) return exactRangeMatch.globalPageNumber
+
+        val exactStartMatch = candidates.firstOrNull { page ->
+            page.startCharOffset == clamped
+        }
+        if (exactStartMatch != null) return exactStartMatch.globalPageNumber
+
+        val fallback = candidates.lastOrNull { it.startCharOffset <= clamped }
+            ?: candidates.first()
+        return fallback.globalPageNumber
     }
 }
 
@@ -363,9 +396,11 @@ object BookPaginator {
                 val originalText = chapter.paragraphs[pIdx].trim()
                 if (originalText.isEmpty()) continue
 
+                val paragraphStartOffset = charCursor
+                val paragraphEndOffset = paragraphStartOffset + originalText.length + 1
                 var remainingText = originalText
                 var isContinuation = false
-                var paragraphCharOffset = charCursor
+                var paragraphCharOffset = paragraphStartOffset
 
                 while (remainingText.isNotEmpty()) {
                     val spacingBefore = if (currentPageParagraphs.isNotEmpty()) PARAGRAPH_SPACING_DP else 0f
@@ -426,8 +461,12 @@ object BookPaginator {
                         ),
                     )
 
-                    val consumedChars = chunkText.length + 1
-                    paragraphCharOffset += consumedChars
+                    val nextOffset = if (fitsCompletely) {
+                        paragraphEndOffset
+                    } else {
+                        (paragraphCharOffset + chunkText.length + 1).coerceAtMost(paragraphEndOffset - 1)
+                    }
+                    paragraphCharOffset = nextOffset
                     charCursor = paragraphCharOffset
                     currentPageEndChar = paragraphCharOffset
 
@@ -442,6 +481,7 @@ object BookPaginator {
                         commitPage()
                     }
                 }
+                charCursor = paragraphEndOffset
             }
 
             if (currentPageParagraphs.isNotEmpty() || pageInChapter == 0) {

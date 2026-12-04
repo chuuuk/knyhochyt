@@ -11,6 +11,7 @@ import android.provider.DocumentsContract
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -19,6 +20,7 @@ import kotlinx.coroutines.withContext
 import ua.knyhochyt.reader.data.backup.BackupAppSettings
 import ua.knyhochyt.reader.data.backup.BackupBook
 import ua.knyhochyt.reader.data.backup.BackupCustomTab
+import ua.knyhochyt.reader.data.backup.BackupExportSummary
 import ua.knyhochyt.reader.data.backup.BackupImportSummary
 import ua.knyhochyt.reader.data.backup.BackupManager
 import ua.knyhochyt.reader.data.backup.BackupPayload
@@ -161,50 +163,67 @@ class BookRepository(
     suspend fun exportBackupToUri(
         uri: Uri,
         appVersionName: String,
-    ): Result<Int> = withContext(Dispatchers.IO) {
+    ): Result<BackupExportSummary> = withContext(Dispatchers.IO) {
         runCatching {
-            val style = readerStyleDao.getStyle() ?: GlobalReaderStyleEntity()
-            val appSettings = preferences.loadAppSettings()
-            val ignoredPaths = preferences.getIgnoredBookPaths()
-            val allBooks = bookDao.getAllBooksOnce()
-            val lastReadId = preferences.getLastReadBookId()
-            val bookUriById = allBooks.associate { it.id to it.uriString }
+            scanMutex.withLock {
+                val style = readerStyleDao.getStyle() ?: GlobalReaderStyleEntity()
+                val appSettings = preferences.loadAppSettings()
+                val ignoredPaths = preferences.getIgnoredBookPaths()
+                val allBooks = bookDao.getAllBooksOnce()
+                val lastReadId = preferences.getLastReadBookId()
+                val bookUriById = allBooks.associate { it.id to it.uriString }
 
-            val tabs = customTabDao.getCustomTabsOnce()
-            val memberships = customTabDao.getAllMembershipsOnce()
-            val membershipsByTab = LibraryShelfManager.groupMembershipsByTab(memberships)
+                val tabs = customTabDao.getCustomTabsOnce()
+                val memberships = customTabDao.getAllMembershipsOnce()
+                val membershipsByTab = LibraryShelfManager.groupMembershipsByTab(memberships)
 
-            val backupBooks = allBooks.map { book ->
-                BackupBook.fromEntity(
-                    entity = book,
-                    isLastRead = lastReadId != null && book.id == lastReadId,
-                    fileName = resolveExportDisplayName(book),
+                val backupBooks = allBooks
+                    .map { book ->
+                        BackupBook.fromEntity(
+                            entity = book,
+                            isLastRead = lastReadId != null && book.id == lastReadId,
+                            fileName = resolveExportDisplayName(book),
+                        )
+                    }
+                    .sortedWith(
+                        compareByDescending<BackupBook> { it.status == BookStatus.READING }
+                            .thenByDescending { it.status == BookStatus.FINISHED }
+                            .thenByDescending { it.lastReadTimestamp }
+                            .thenBy { it.id ?: Long.MAX_VALUE },
+                    )
+
+                val backupTabs = tabs.map { tab ->
+                    val memberIds = membershipsByTab[tab.id].orEmpty().sorted()
+                    val uris = memberIds
+                        .mapNotNull { bookId -> bookUriById[bookId] }
+                        .distinct()
+                    BackupCustomTab(
+                        name = tab.name,
+                        sortOrder = tab.sortOrder,
+                        bookUris = uris,
+                        bookIds = memberIds,
+                    )
+                }
+
+                val payload = BackupPayload(
+                    schemaVersion = BackupPayload.CURRENT_SCHEMA_VERSION,
+                    exportedAtEpochMs = System.currentTimeMillis(),
+                    appVersionName = appVersionName,
+                    readerStyle = BackupReaderStyle.fromEntity(style),
+                    appSettings = BackupAppSettings.fromState(appSettings, ignoredPaths),
+                    books = backupBooks,
+                    customTabs = backupTabs,
+                    lastReadBookId = lastReadId,
+                )
+                BackupManager.writeBackupToUri(context, uri, payload)
+
+                BackupExportSummary(
+                    totalBooksCount = backupBooks.size,
+                    readingBooksCount = backupBooks.count { it.status == BookStatus.READING },
+                    finishedBooksCount = backupBooks.count { it.status == BookStatus.FINISHED },
+                    customTabsCount = backupTabs.size,
                 )
             }
-            val backupTabs = tabs.map { tab ->
-                val memberIds = membershipsByTab[tab.id].orEmpty().sorted()
-                val uris = memberIds
-                    .mapNotNull { bookId -> bookUriById[bookId] }
-                    .distinct()
-                BackupCustomTab(
-                    name = tab.name,
-                    sortOrder = tab.sortOrder,
-                    bookUris = uris,
-                    bookIds = memberIds,
-                )
-            }
-
-            val payload = BackupPayload(
-                schemaVersion = BackupPayload.CURRENT_SCHEMA_VERSION,
-                exportedAtEpochMs = System.currentTimeMillis(),
-                appVersionName = appVersionName,
-                readerStyle = BackupReaderStyle.fromEntity(style),
-                appSettings = BackupAppSettings.fromState(appSettings, ignoredPaths),
-                books = backupBooks,
-                customTabs = backupTabs,
-            )
-            BackupManager.writeBackupToUri(context, uri, payload)
-            backupBooks.size
         }
     }
 
@@ -463,7 +482,7 @@ class BookRepository(
         preferences.setLastReadBookId(bookId)
     }
 
-    suspend fun markBookOpened(bookId: Long) = withContext(Dispatchers.IO) {
+    suspend fun markBookOpened(bookId: Long) = withContext(Dispatchers.IO + NonCancellable) {
         val book = bookDao.getBookById(bookId) ?: return@withContext
         val now = System.currentTimeMillis()
         val nextPage = if (book.currentPage <= 0) 1 else book.currentPage
@@ -479,6 +498,7 @@ class BookRepository(
             totalPages = book.totalPages.coerceAtLeast(1),
             status = nextStatus,
             timestamp = now,
+            charOffset = book.currentCharOffset,
         )
         preferences.setLastReadBookId(book.id)
     }
@@ -488,12 +508,18 @@ class BookRepository(
         chapterIndex: Int,
         currentPage: Int,
         totalPages: Int,
-    ) = withContext(Dispatchers.IO) {
+        charOffset: Int = BookEntity.NO_CHAR_OFFSET,
+    ) = withContext(Dispatchers.IO + NonCancellable) {
         val safeTotal = totalPages.coerceAtLeast(1)
         val safePage = currentPage.coerceIn(1, safeTotal)
         val nextStatus = when {
             safePage >= safeTotal -> BookStatus.FINISHED
             else -> BookStatus.READING
+        }
+        val effectiveCharOffset = if (charOffset >= 0) {
+            charOffset
+        } else {
+            bookDao.getBookById(bookId)?.currentCharOffset ?: BookEntity.NO_CHAR_OFFSET
         }
         bookDao.updateReadingProgress(
             bookId = bookId,
@@ -502,6 +528,7 @@ class BookRepository(
             totalPages = safeTotal,
             status = nextStatus,
             timestamp = System.currentTimeMillis(),
+            charOffset = effectiveCharOffset,
         )
         preferences.setLastReadBookId(bookId)
     }
@@ -928,6 +955,7 @@ class BookRepository(
                         totalPages = updated.totalPages,
                         status = updated.status,
                         timestamp = updated.lastReadTimestamp,
+                        charOffset = updated.currentCharOffset,
                     )
                 }
 
@@ -947,6 +975,7 @@ class BookRepository(
                             totalPages = reset.totalPages.coerceAtLeast(1),
                             status = reset.status,
                             timestamp = reset.lastReadTimestamp,
+                            charOffset = BookEntity.NO_CHAR_OFFSET,
                         )
                     }
                     val lastReadId = preferences.getLastReadBookId()

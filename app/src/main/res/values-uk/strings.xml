@@ -223,6 +223,8 @@
 
     <!-- Human-Friendly Changelog (zero jargon) -->
     <string name="changelog_title">Що нового</string>
+    <string name="changelog_v102_title">Версія 1.0.2</string>
+    <string name="changelog_v102_items" formatted="false">• Виправлено зсув на одну сторінку вперед після повторного відкриття застосунку\n• Усунено випадкове скидання позиції читання на першу сторінку розділу під час завантаження книги\n• Прибрано коротке миготіння сторінки після завершення фонового підрахунку сторінок\n• Покращено діагностику експорту резервної копії JSON із показом кількості книг та полиці «Читаю»</string>
     <string name="changelog_v101_title">Версія 1.0.1</string>
     <string name="changelog_v101_items" formatted="false">• Виправлено відновлення резервної копії JSON після перевстановлення застосунку: прогрес читання, полиця «Читаю», прочитані книги та власні вкладки тепер надійно прив’язуються до знайдених файлів</string>
     <string name="changelog_v100_public_title">Версія 1.0.0</string>
@@ -249,6 +251,7 @@
     <string name="toast_added_to_tab_fmt">Додано у «%1$s»</string>
     <string name="toast_removed_from_tab_fmt">Прибрано з «%1$s»</string>
     <string name="toast_backup_exported">Резервну копію збережено</string>
+    <string name="toast_backup_exported_details_fmt">Бекап збережено (книг: %1$d, у «Читаю»: %2$d)</string>
     <string name="toast_backup_export_failed">Не вдалося зберегти резервну копію</string>
     <string name="toast_backup_imported">Резервну копію відновлено</string>
     <string name="toast_backup_imported_details_fmt">Резервну копію відновлено (знайдено книг: %1$d, у «Читаю»: %2$d)</string>

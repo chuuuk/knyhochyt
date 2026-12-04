@@ -37,11 +37,12 @@ import ua.knyhochyt.reader.data.local.CustomTabEntity
 import ua.knyhochyt.reader.data.local.GlobalReaderStyleEntity
 import ua.knyhochyt.reader.data.local.ReaderFontFamily
 import ua.knyhochyt.reader.data.pagination.BookPaginator
-import ua.knyhochyt.reader.data.pagination.FallbackParagraphLineMeasurer
 import ua.knyhochyt.reader.data.pagination.PaginatedBook
 import ua.knyhochyt.reader.data.pagination.PaginationCacheKey
 import ua.knyhochyt.reader.data.pagination.PaginationConfig
 import ua.knyhochyt.reader.data.pagination.ParagraphLineMeasurer
+import ua.knyhochyt.reader.data.pagination.ReaderPositionResolver
+import ua.knyhochyt.reader.data.pagination.SavedReadingPosition
 import ua.knyhochyt.reader.data.repository.BookDeduplicator
 import ua.knyhochyt.reader.data.repository.BookRepository
 import ua.knyhochyt.reader.data.repository.DefaultLibraryTab
@@ -95,6 +96,8 @@ data class ReaderUiState(
     val screen: AppScreen = AppScreen.LIBRARY,
     val activeBookId: Long? = null,
     val isLoadingBook: Boolean = false,
+    val isPositionRestored: Boolean = false,
+    val currentPage: Int? = null,
     val paginatedBook: PaginatedBook? = null,
     val returnPage: Int? = null,
     val bookSearchQuery: String = "",
@@ -206,10 +209,12 @@ class MainViewModel(
 
     private val activeDocumentState = MutableStateFlow<Pair<Long, BookDocument>?>(null)
     private val viewportState = MutableStateFlow(ViewportMetrics())
-    private val measurerState = MutableStateFlow<ParagraphLineMeasurer>(FallbackParagraphLineMeasurer)
+    // Wait for the real Compose TextMeasurer on Android so we never paginate/anchor with fallback widths
+    private val measurerState = MutableStateFlow<ParagraphLineMeasurer?>(null)
 
     private var anchorBookId: Long? = null
     private var anchorCharOffset: Int? = null
+    private var anchorChapterIndex: Int? = null
     private var lastPaginatedBookId: Long? = null
     private var activeCacheKey: PaginationCacheKey? = null
     private var returnPillTimerJob: Job? = null
@@ -288,6 +293,7 @@ class MainViewModel(
                 if (inputs.viewport.widthDp < 120f || inputs.viewport.heightDp < 120f) {
                     return@collectLatest
                 }
+                val measurer = inputs.measurer ?: return@collectLatest
 
                 val cacheKey = PaginationCacheKey(
                     bookId = bookId,
@@ -298,7 +304,11 @@ class MainViewModel(
 
                 // Instant Resume guard: if already displaying exact completed cacheKey, skip all work
                 val currentPaginated = _uiState.value.paginatedBook
-                if (activeCacheKey == cacheKey && currentPaginated != null && currentPaginated.isComplete) {
+                if (activeCacheKey == cacheKey &&
+                    currentPaginated != null &&
+                    currentPaginated.isComplete &&
+                    _uiState.value.isPositionRestored
+                ) {
                     if (_uiState.value.isLoadingBook) {
                         _uiState.update { it.copy(isLoadingBook = false) }
                     }
@@ -328,7 +338,7 @@ class MainViewModel(
                         document = document,
                         config = config,
                         priorityChapterIndex = book.currentChapterIndex,
-                        measurer = inputs.measurer,
+                        measurer = measurer,
                         onPartialReady = { partial ->
                             applyPaginatedResult(book, partial, cacheKey = null)
                         },
@@ -346,7 +356,7 @@ class MainViewModel(
         val docPair: Pair<Long, BookDocument>?,
         val layoutKey: LayoutKey,
         val viewport: ViewportMetrics,
-        val measurer: ParagraphLineMeasurer,
+        val measurer: ParagraphLineMeasurer?,
     )
 
     private suspend fun applyPaginatedResult(
@@ -354,33 +364,9 @@ class MainViewModel(
         paginated: PaginatedBook,
         cacheKey: PaginationCacheKey?,
     ) {
-        val latestBook = books.value.firstOrNull { it.id == book.id } ?: book
-        val isSameBookUpdate =
-            lastPaginatedBookId == latestBook.id && anchorBookId == latestBook.id && anchorCharOffset != null
-
-        val targetPage = when {
-            isSameBookUpdate -> paginated.findPageForCharOffset(anchorCharOffset ?: 0)
-            latestBook.currentPage > 0 -> {
-                // On initial open, prefer matching saved chapter if page ratio shifted after parser upgrade
-                val savedChRange = paginated.chapters.firstOrNull { it.chapterIndex == latestBook.currentChapterIndex }
-                if (savedChRange != null && latestBook.currentPage !in savedChRange.startPage..savedChRange.endPage) {
-                    savedChRange.startPage
-                } else {
-                    latestBook.currentPage.coerceIn(1, paginated.totalPages)
-                }
-            }
-
-            else -> 1
-        }
-        val targetPageObj = paginated.pageAt(targetPage)
-        val targetChapterIdx = targetPageObj?.chapterIndex ?: latestBook.currentChapterIndex
-
-        lastPaginatedBookId = latestBook.id
-        anchorBookId = latestBook.id
-        anchorCharOffset = targetPageObj?.startCharOffset ?: 0
-        if (cacheKey != null) activeCacheKey = cacheKey
-
-        val suggestions = if (paginated.isComplete && latestBook.format != BookFormat.PDF) {
+        // Compute search suggestions BEFORE resolving & committing the visible page so there is
+        // zero suspension gap between reading anchorCharOffset and atomically updating uiState.
+        val suggestions = if (paginated.isComplete && book.format != BookFormat.PDF) {
             withContext(Dispatchers.Default) {
                 BookSearchEngine.extractSuggestions(paginated)
             }
@@ -388,36 +374,53 @@ class MainViewModel(
             _uiState.value.bookSearchSuggestions
         }
 
+        val latestBook = books.value.firstOrNull { it.id == book.id } ?: book
+        val isSameBookRestored =
+            lastPaginatedBookId == latestBook.id &&
+                anchorBookId == latestBook.id &&
+                anchorCharOffset != null
+
+        val resolved = ReaderPositionResolver.resolveForPagination(
+            saved = SavedReadingPosition(
+                chapterIndex = latestBook.currentChapterIndex,
+                globalPage = latestBook.currentPage,
+                totalPages = latestBook.totalPages,
+                charOffset = latestBook.currentCharOffset,
+            ),
+            paginated = paginated,
+            inMemoryAnchorCharOffset = if (isSameBookRestored) anchorCharOffset else null,
+            inMemoryAnchorChapterIndex = if (isSameBookRestored) anchorChapterIndex else null,
+        )
+
+        if (resolved.isPositionRestored) {
+            lastPaginatedBookId = latestBook.id
+            anchorBookId = latestBook.id
+            anchorCharOffset = resolved.startCharOffset
+            anchorChapterIndex = resolved.chapterIndex
+        }
+        if (cacheKey != null) activeCacheKey = cacheKey
+
         _uiState.update { state ->
             if (state.activeBookId != latestBook.id) {
                 state
             } else {
                 state.copy(
                     isLoadingBook = false,
+                    isPositionRestored = resolved.isPositionRestored,
+                    currentPage = resolved.targetPage,
                     paginatedBook = paginated,
                     bookSearchSuggestions = suggestions,
                 )
             }
         }
 
-        if (paginated.isComplete && (
-                latestBook.totalPages != paginated.totalPages ||
-                    latestBook.currentPage != targetPage ||
-                    latestBook.currentChapterIndex != targetChapterIdx
-                )
-        ) {
+        if (resolved.shouldPersistToDb) {
             repository.updateReadingProgress(
                 bookId = latestBook.id,
-                chapterIndex = targetChapterIdx,
-                currentPage = targetPage,
+                chapterIndex = resolved.chapterIndex,
+                currentPage = resolved.targetPage,
                 totalPages = paginated.totalPages,
-            )
-        } else if (!paginated.isComplete && latestBook.currentPage != targetPage) {
-            repository.updateReadingProgress(
-                bookId = latestBook.id,
-                chapterIndex = targetChapterIdx,
-                currentPage = targetPage,
-                totalPages = paginated.totalPages,
+                charOffset = resolved.startCharOffset,
             )
         }
 
@@ -447,10 +450,11 @@ class MainViewModel(
     }
 
     fun openBook(bookId: Long) {
-        // Instant reopen if this book is already active & paginated in memory
+        // Instant reopen if this book is already active, paginated, and restored in memory
         if (_uiState.value.activeBookId == bookId &&
             activeDocumentState.value?.first == bookId &&
-            _uiState.value.paginatedBook != null
+            _uiState.value.paginatedBook != null &&
+            _uiState.value.isPositionRestored
         ) {
             _uiState.update { it.copy(screen = AppScreen.READER) }
             return
@@ -461,6 +465,7 @@ class MainViewModel(
             clearReturnPill()
             anchorBookId = null
             anchorCharOffset = null
+            anchorChapterIndex = null
             lastPaginatedBookId = null
             activeCacheKey = null
             _uiState.update {
@@ -468,6 +473,8 @@ class MainViewModel(
                     activeBookId = bookId,
                     screen = AppScreen.READER,
                     isLoadingBook = true,
+                    isPositionRestored = false,
+                    currentPage = null,
                     paginatedBook = null,
                     bookSearchQuery = "",
                     bookSearchResults = emptyList(),
@@ -479,6 +486,7 @@ class MainViewModel(
     }
 
     fun navigateToLibrary() {
+        flushReadingProgressNow()
         clearReturnPill()
         _uiState.update { it.copy(screen = AppScreen.LIBRARY) }
     }
@@ -492,8 +500,25 @@ class MainViewModel(
         val id = _uiState.value.activeBookId?.takeIf { activeId -> readingBooks.any { it.id == activeId } }
             ?: readingBooks.maxByOrNull { it.lastReadTimestamp }?.id
             ?: return
-        _uiState.update { it.copy(activeBookId = id, screen = AppScreen.READER) }
-        if (activeDocumentState.value?.first != id) {
+        val needsReload = activeDocumentState.value?.first != id || _uiState.value.paginatedBook == null
+        if (needsReload) {
+            anchorBookId = null
+            anchorCharOffset = null
+            anchorChapterIndex = null
+            lastPaginatedBookId = null
+            activeCacheKey = null
+        }
+        _uiState.update {
+            it.copy(
+                activeBookId = id,
+                screen = AppScreen.READER,
+                isLoadingBook = needsReload || it.isLoadingBook,
+                isPositionRestored = if (needsReload) false else it.isPositionRestored,
+                currentPage = if (needsReload) null else it.currentPage,
+                paginatedBook = if (needsReload) null else it.paginatedBook,
+            )
+        }
+        if (needsReload) {
             loadActiveBookDocument(id)
         }
     }
@@ -584,18 +609,41 @@ class MainViewModel(
         book: BookEntity,
         targetPage: Int,
         recordReturnJump: Boolean = false,
-        originPage: Int = book.currentPage.coerceAtLeast(1),
+        originPage: Int = (_uiState.value.currentPage ?: book.currentPage).coerceAtLeast(1),
     ) {
-        val paginated = _uiState.value.paginatedBook
+        val state = _uiState.value
+        val paginated = state.paginatedBook
         val totalPages = (paginated?.totalPages ?: book.totalPages).coerceAtLeast(1)
         val clampedPage = targetPage.coerceIn(1, totalPages)
-        val pageObj = paginated?.pageAt(clampedPage)
-        val chapterIndex = pageObj?.chapterIndex
-            ?: paginated?.chapterForPage(clampedPage)?.chapterIndex
-            ?: book.currentChapterIndex
 
+        // Never overwrite Room while the book is still loading or before exact position restoration completes
+        if (!ReaderPositionResolver.shouldAllowProgressSave(
+                isPositionRestored = state.isPositionRestored,
+                paginatedBook = paginated,
+                activeBookId = state.activeBookId,
+                targetBookId = book.id,
+                targetPage = clampedPage,
+            )
+        ) {
+            return
+        }
+
+        val pageObj = paginated!!.pageAt(clampedPage) ?: return
+        val chapterIndex = pageObj.chapterIndex
+        val startOffset = pageObj.startCharOffset.coerceAtLeast(0)
+
+        lastPaginatedBookId = book.id
         anchorBookId = book.id
-        anchorCharOffset = pageObj?.startCharOffset ?: anchorCharOffset
+        anchorCharOffset = startOffset
+        anchorChapterIndex = chapterIndex
+
+        _uiState.update { current ->
+            if (current.activeBookId == book.id) {
+                current.copy(currentPage = clampedPage)
+            } else {
+                current
+            }
+        }
 
         if (recordReturnJump && clampedPage != originPage) {
             scheduleReturnPill(originPage.coerceIn(1, totalPages))
@@ -606,7 +654,57 @@ class MainViewModel(
                 bookId = book.id,
                 chapterIndex = chapterIndex,
                 currentPage = clampedPage,
-                totalPages = totalPages,
+                totalPages = if (paginated.isComplete) paginated.totalPages else maxOf(book.totalPages, paginated.totalPages),
+                charOffset = startOffset,
+            )
+        }
+    }
+
+    /**
+     * Immediately flushes the current visible page's exact startCharOffset and chapter/page to Room
+     * on ON_PAUSE / ON_STOP (e.g. when the user swipes the app away from Recents).
+     * Strictly guarded by [ReaderPositionResolver.shouldAllowProgressSave] so an uninitialized or
+     * still-loading reader can never overwrite saved progress with page 0/1.
+     */
+    fun flushReadingProgressNow() {
+        val state = _uiState.value
+        if (state.screen != AppScreen.READER && state.screen != AppScreen.SEARCH) return
+        val bookId = state.activeBookId ?: return
+        val paginated = state.paginatedBook ?: return
+        val currentPage = state.currentPage ?: return
+        if (!ReaderPositionResolver.shouldAllowProgressSave(
+                isPositionRestored = state.isPositionRestored,
+                paginatedBook = paginated,
+                activeBookId = bookId,
+                targetBookId = bookId,
+                targetPage = currentPage,
+            )
+        ) {
+            return
+        }
+        val pageObj = paginated.pageAt(currentPage) ?: return
+        val latestBook = books.value.firstOrNull { it.id == bookId } ?: return
+        val startOffset = pageObj.startCharOffset.coerceAtLeast(0)
+        val chapterIndex = pageObj.chapterIndex
+        val persistedTotalPages = if (paginated.isComplete) paginated.totalPages else latestBook.totalPages.coerceAtLeast(1)
+        val persistedGlobalPage = if (paginated.isComplete) currentPage else latestBook.currentPage.coerceAtLeast(1)
+
+        // Skip redundant DB write if Room already holds the exact same position
+        if (latestBook.currentCharOffset == startOffset &&
+            latestBook.currentChapterIndex == chapterIndex &&
+            latestBook.currentPage == persistedGlobalPage &&
+            latestBook.totalPages == persistedTotalPages
+        ) {
+            return
+        }
+
+        viewModelScope.launch {
+            repository.updateReadingProgress(
+                bookId = bookId,
+                chapterIndex = chapterIndex,
+                currentPage = persistedGlobalPage,
+                totalPages = persistedTotalPages,
+                charOffset = startOffset,
             )
         }
     }
@@ -616,9 +714,12 @@ class MainViewModel(
         if (state.screen != AppScreen.READER || !state.appSettings.volumeButtonsTurnPage) {
             return false
         }
+        if (!state.isPositionRestored || state.paginatedBook == null) {
+            return true
+        }
         val activeBook = books.value.firstOrNull { it.id == state.activeBookId } ?: return false
-        val totalPages = (state.paginatedBook?.totalPages ?: activeBook.totalPages).coerceAtLeast(1)
-        val current = activeBook.currentPage.coerceIn(1, totalPages)
+        val totalPages = state.paginatedBook.totalPages.coerceAtLeast(1)
+        val current = (state.currentPage ?: activeBook.currentPage).coerceIn(1, totalPages)
         val next = (current + deltaPages).coerceIn(1, totalPages)
         if (next != current) {
             goToPage(activeBook, next, recordReturnJump = false, originPage = current)
@@ -814,9 +915,15 @@ class MainViewModel(
             val nextActiveId = repository.getLastReadBookId()
             activeDocumentState.value = null
             activeCacheKey = null
+            anchorBookId = null
+            anchorCharOffset = null
+            anchorChapterIndex = null
+            lastPaginatedBookId = null
             _uiState.update {
                 it.copy(
                     activeBookId = nextActiveId,
+                    isPositionRestored = false,
+                    currentPage = null,
                     paginatedBook = null,
                 )
             }
@@ -911,9 +1018,15 @@ class MainViewModel(
                 val nextActiveId = repository.getLastReadBookId()
                 activeDocumentState.value = null
                 activeCacheKey = null
+                anchorBookId = null
+                anchorCharOffset = null
+                anchorChapterIndex = null
+                lastPaginatedBookId = null
                 _uiState.update {
                     it.copy(
                         activeBookId = nextActiveId,
+                        isPositionRestored = false,
+                        currentPage = null,
                         paginatedBook = null,
                     )
                 }
@@ -930,9 +1043,15 @@ class MainViewModel(
                 val nextActiveId = repository.getLastReadBookId()
                 activeDocumentState.value = null
                 activeCacheKey = null
+                anchorBookId = null
+                anchorCharOffset = null
+                anchorChapterIndex = null
+                lastPaginatedBookId = null
                 _uiState.update {
                     it.copy(
                         activeBookId = nextActiveId,
+                        isPositionRestored = false,
+                        currentPage = null,
                         paginatedBook = null,
                     )
                 }
@@ -966,7 +1085,18 @@ class MainViewModel(
             )
             _uiState.update { it.copy(isBackupBusy = false) }
             if (result.isSuccess) {
-                showToast(ToastNotice(R.string.toast_backup_exported))
+                val summary = result.getOrNull()
+                val notice = if (summary != null) {
+                    ToastNotice(
+                        messageRes = R.string.toast_backup_exported_details_fmt,
+                        argInt = summary.totalBooksCount,
+                        argInt2 = summary.readingBooksCount,
+                        durationMs = 4_000L,
+                    )
+                } else {
+                    ToastNotice(R.string.toast_backup_exported)
+                }
+                showToast(notice)
             } else {
                 showToast(ToastNotice(R.string.toast_backup_export_failed))
             }
@@ -988,6 +1118,7 @@ class MainViewModel(
                 activeCacheKey = null
                 anchorBookId = null
                 anchorCharOffset = null
+                anchorChapterIndex = null
                 lastPaginatedBookId = null
             }
             _uiState.update { state ->
@@ -1013,6 +1144,8 @@ class MainViewModel(
                     } else {
                         state.activeBookId
                     },
+                    isPositionRestored = if (result.isSuccess) false else state.isPositionRestored,
+                    currentPage = if (result.isSuccess) null else state.currentPage,
                     paginatedBook = if (result.isSuccess) null else state.paginatedBook,
                     selectedTabKey = nextTabKey,
                 )

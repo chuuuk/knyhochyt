@@ -45,6 +45,7 @@ data class BookEntity(
     val totalPages: Int = 1,
     val lastReadTimestamp: Long = 0L,
     val addedAtLaunchCount: Int = 0,
+    val currentCharOffset: Int = NO_CHAR_OFFSET,
 ) {
     val progressPercent: Int
         get() = if (totalPages <= 0) {
@@ -79,9 +80,11 @@ data class BookEntity(
         currentChapterIndex = 0,
         currentPage = 0,
         lastReadTimestamp = 0L,
+        currentCharOffset = NO_CHAR_OFFSET,
     )
 
     companion object {
         const val NEW_BADGE_MAX_LAUNCHES: Int = 3
+        const val NO_CHAR_OFFSET: Int = -1
     }
 }

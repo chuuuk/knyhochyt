@@ -219,6 +219,8 @@
 
     <!-- Human-Friendly Changelog (zero jargon) -->
     <string name="changelog_title">What\'s new</string>
+    <string name="changelog_v102_title">Version 1.0.2</string>
+    <string name="changelog_v102_items" formatted="false">• Fixed a +1 page drift on every reopen after closing the app\n• Prevented reading position from resetting to the first page of a chapter while a book is loading\n• Eliminated a brief 1-frame page flicker when background page counting finishes\n• Added book and “Reading” shelf counts to the JSON backup export notification</string>
     <string name="changelog_v101_title">Version 1.0.1</string>
     <string name="changelog_v101_items" formatted="false">• Fixed JSON backup restore after reinstalling the app: reading progress, the “Reading” shelf, finished books, and custom shelves now reliably match scanned files</string>
     <string name="changelog_v100_public_title">Version 1.0.0</string>
@@ -245,6 +247,7 @@
     <string name="toast_added_to_tab_fmt">Added to “%1$s”</string>
     <string name="toast_removed_from_tab_fmt">Removed from “%1$s”</string>
     <string name="toast_backup_exported">Backup saved</string>
+    <string name="toast_backup_exported_details_fmt">Backup saved (books: %1$d, reading: %2$d)</string>
     <string name="toast_backup_export_failed">Failed to save backup</string>
     <string name="toast_backup_imported">Backup restored</string>
     <string name="toast_backup_imported_details_fmt">Backup restored (matched: %1$d, reading: %2$d)</string>

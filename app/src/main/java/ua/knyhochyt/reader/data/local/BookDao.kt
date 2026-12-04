@@ -43,7 +43,8 @@ interface BookDao {
             currentPage = :currentPage,
             totalPages = :totalPages,
             status = :status,
-            lastReadTimestamp = :timestamp
+            lastReadTimestamp = :timestamp,
+            currentCharOffset = :charOffset
         WHERE id = :bookId
         """,
     )
@@ -54,6 +55,7 @@ interface BookDao {
         totalPages: Int,
         status: BookStatus,
         timestamp: Long,
+        charOffset: Int,
     )
 
     @Query(

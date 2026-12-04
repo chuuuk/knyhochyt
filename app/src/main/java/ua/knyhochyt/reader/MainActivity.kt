@@ -244,6 +244,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        viewModel.flushReadingProgressNow()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        viewModel.flushReadingProgressNow()
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

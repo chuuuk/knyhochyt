@@ -80,9 +80,11 @@ import ua.knyhochyt.reader.data.local.BookEntity
 import ua.knyhochyt.reader.data.local.BookFormat
 import ua.knyhochyt.reader.data.local.GlobalReaderStyleEntity
 import ua.knyhochyt.reader.data.local.ReaderFontFamily
+import ua.knyhochyt.reader.data.pagination.BookPage
 import ua.knyhochyt.reader.data.pagination.BookPaginator
 import ua.knyhochyt.reader.data.pagination.PaginatedBook
 import ua.knyhochyt.reader.data.pagination.ParagraphLineMeasurer
+import ua.knyhochyt.reader.data.pagination.ReaderPositionResolver
 import ua.knyhochyt.reader.data.parser.PdfMetadataParser
 import ua.knyhochyt.reader.ui.theme.LocalBookPagePalette
 import ua.knyhochyt.reader.ui.theme.LocalReaderPalette
@@ -105,7 +107,9 @@ fun ReaderScreen(
     style: GlobalReaderStyleEntity,
     appSettings: AppSettingsState,
     paginatedBook: PaginatedBook?,
+    currentPage: Int?,
     isLoadingBook: Boolean,
+    isPositionRestored: Boolean,
     returnPage: Int?,
     menuOpen: Boolean,
     settingsOpen: Boolean,
@@ -154,7 +158,7 @@ fun ReaderScreen(
     }
 
     val totalPages = (paginatedBook?.totalPages ?: book.totalPages).coerceAtLeast(1)
-    val savedPage = book.currentPage.coerceIn(1, totalPages)
+    val savedPage = (currentPage ?: book.currentPage).coerceIn(1, totalPages)
     var sliderDraftPage by remember(book.id, savedPage) { mutableStateOf<Int?>(null) }
     var sliderOriginPage by remember(book.id) { mutableIntStateOf(savedPage) }
     var canvasSizePx by remember { mutableStateOf(IntSize.Zero) }
@@ -214,12 +218,14 @@ fun ReaderScreen(
     val horizontalMarginDp = style.sideMarginDp.coerceIn(12, 36).dp
 
     fun turnNextPage() {
+        if (!isPositionRestored || paginatedBook == null) return
         if (savedPage < totalPages) {
             onGoToPage(savedPage + 1, false, savedPage)
         }
     }
 
     fun turnPrevPage() {
+        if (!isPositionRestored || paginatedBook == null) return
         if (savedPage > 1) {
             onGoToPage(savedPage - 1, false, savedPage)
         }
@@ -230,6 +236,8 @@ fun ReaderScreen(
             book.id,
             savedPage,
             totalPages,
+            isPositionRestored,
+            paginatedBook != null,
             menuOpen,
             settingsOpen,
             tocOpen,
@@ -288,6 +296,8 @@ fun ReaderScreen(
                 book.id,
                 savedPage,
                 totalPages,
+                isPositionRestored,
+                paginatedBook != null,
                 menuOpen,
                 settingsOpen,
                 tocOpen,
@@ -409,7 +419,7 @@ fun ReaderScreen(
                         }
                     }
 
-                    isLoadingBook || pageData == null -> {
+                    isLoadingBook || !isPositionRestored || pageData == null -> {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
@@ -423,11 +433,22 @@ fun ReaderScreen(
                     }
 
                     else -> {
-                        // Smooth ~160ms fade + subtle horizontal slide page turn (NO 3D page-curl)
+                        // Key AnimatedContent strictly on the page's chapter-local content identity
+                        // (chapterIndex, pageInChapter, startCharOffset) and pass the immutable BookPage
+                        // snapshot directly as targetState. Updating total book pages in the background
+                        // (e.g. 1015 -> 1011) therefore never triggers a transition or flashes a shifted page.
+                        val renderedState = RenderedPageSnapshot(
+                            page = pageData,
+                            footnotes = paginatedBook!!.footnotes,
+                        )
                         AnimatedContent(
-                            targetState = displayedPage,
+                            targetState = renderedState,
+                            contentKey = { snapshot -> ReaderPositionResolver.pageContentKey(snapshot.page) },
                             transitionSpec = {
-                                val forward = targetState >= initialState
+                                val forward = ReaderPositionResolver.isForwardPageTurn(
+                                    previous = initialState.page,
+                                    next = targetState.page,
+                                )
                                 val slideDir = if (forward) 1 else -1
                                 (
                                     fadeIn(animationSpec = tween(160)) +
@@ -443,51 +464,49 @@ fun ReaderScreen(
                             },
                             label = "reader_page_turn",
                             modifier = Modifier.fillMaxSize(),
-                        ) { targetPageNum ->
-                            val targetPageData = paginatedBook?.pageAt(targetPageNum)
-                            if (targetPageData != null) {
+                        ) { snapshot ->
+                            val targetPageData = snapshot.page
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(
+                                        start = horizontalMarginDp,
+                                        end = horizontalMarginDp,
+                                        top = BookPaginator.TOP_PADDING_DP.dp,
+                                        bottom = BookPaginator.BOTTOM_PADDING_DP.dp,
+                                    ),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
                                 Column(
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(
-                                            start = horizontalMarginDp,
-                                            end = horizontalMarginDp,
-                                            top = BookPaginator.TOP_PADDING_DP.dp,
-                                            bottom = BookPaginator.BOTTOM_PADDING_DP.dp,
-                                        ),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                        .fillMaxWidth()
+                                        .widthIn(max = if (style.isLandscape) 620.dp else 560.dp),
                                 ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .widthIn(max = if (style.isLandscape) 620.dp else 560.dp),
-                                    ) {
-                                        if (targetPageData.showChapterHeading && targetPageData.chapterTitle.isNotBlank()) {
-                                            Text(
-                                                text = targetPageData.chapterTitle,
-                                                color = pagePalette.text,
-                                                fontFamily = fontFamily,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = (style.fontSizeSp + 4).sp,
-                                                lineHeight = ((style.fontSizeSp + 4) * 1.32f).sp,
-                                            )
-                                            Spacer(modifier = Modifier.height(BookPaginator.HEADING_BOTTOM_SPACING_DP.dp))
-                                        }
+                                    if (targetPageData.showChapterHeading && targetPageData.chapterTitle.isNotBlank()) {
+                                        Text(
+                                            text = targetPageData.chapterTitle,
+                                            color = pagePalette.text,
+                                            fontFamily = fontFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = (style.fontSizeSp + 4).sp,
+                                            lineHeight = ((style.fontSizeSp + 4) * 1.32f).sp,
+                                        )
+                                        Spacer(modifier = Modifier.height(BookPaginator.HEADING_BOTTOM_SPACING_DP.dp))
+                                    }
 
-                                        val footnotes = paginatedBook.footnotes
-                                        targetPageData.paragraphs.forEachIndexed { idx, para ->
-                                            ParagraphWithFootnotes(
-                                                text = para.text,
-                                                isContinuation = para.isContinuation,
-                                                footnotes = footnotes,
-                                                fontFamily = fontFamily,
-                                                fontSizeSp = style.fontSizeSp,
-                                                lineHeightMultiplier = style.lineHeightMultiplier,
-                                                onOpenFootnote = onOpenFootnote,
-                                            )
-                                            if (idx < targetPageData.paragraphs.lastIndex) {
-                                                Spacer(modifier = Modifier.height(BookPaginator.PARAGRAPH_SPACING_DP.dp))
-                                            }
+                                    val footnotes = snapshot.footnotes
+                                    targetPageData.paragraphs.forEachIndexed { idx, para ->
+                                        ParagraphWithFootnotes(
+                                            text = para.text,
+                                            isContinuation = para.isContinuation,
+                                            footnotes = footnotes,
+                                            fontFamily = fontFamily,
+                                            fontSizeSp = style.fontSizeSp,
+                                            lineHeightMultiplier = style.lineHeightMultiplier,
+                                            onOpenFootnote = onOpenFootnote,
+                                        )
+                                        if (idx < targetPageData.paragraphs.lastIndex) {
+                                            Spacer(modifier = Modifier.height(BookPaginator.PARAGRAPH_SPACING_DP.dp))
                                         }
                                     }
                                 }
@@ -738,6 +757,11 @@ fun ReaderScreen(
         }
     }
 }
+
+private data class RenderedPageSnapshot(
+    val page: BookPage,
+    val footnotes: Map<String, FootnoteItem>,
+)
 
 @Composable
 private fun ParagraphWithFootnotes(

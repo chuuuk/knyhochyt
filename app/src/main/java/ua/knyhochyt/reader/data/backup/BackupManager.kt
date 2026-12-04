@@ -99,35 +99,60 @@ data class BackupBook(
     val currentChapterIndex: Int = 0,
     val currentPage: Int = 0,
     val totalPages: Int = 1,
+    val currentCharOffset: Int = BookEntity.NO_CHAR_OFFSET,
     val lastReadTimestamp: Long = 0L,
     val addedAtLaunchCount: Int = 0,
     val isLastRead: Boolean = false,
 ) {
+    val progressPercent: Int
+        get() = if (totalPages <= 0) {
+            0
+        } else {
+            ((currentPage.coerceAtLeast(0).toFloat() / totalPages.toFloat()) * 100f)
+                .toInt()
+                .coerceIn(0, 100)
+        }
+
     companion object {
         fun fromEntity(
             entity: BookEntity,
             isLastRead: Boolean,
             fileName: String? = null,
-        ): BackupBook = BackupBook(
-            id = entity.id.takeIf { it > 0L },
-            title = entity.title,
-            author = entity.author,
-            seriesName = entity.seriesName,
-            seriesIndex = entity.seriesIndex,
-            uriString = entity.uriString,
-            fileName = fileName?.takeIf { it.isNotBlank() },
-            format = entity.format,
-            description = entity.description,
-            publishYear = entity.publishYear,
-            genre = entity.genre,
-            status = entity.status,
-            currentChapterIndex = entity.currentChapterIndex,
-            currentPage = entity.currentPage,
-            totalPages = entity.totalPages,
-            lastReadTimestamp = entity.lastReadTimestamp,
-            addedAtLaunchCount = entity.addedAtLaunchCount,
-            isLastRead = isLastRead,
-        )
+        ): BackupBook {
+            val safeTotal = entity.totalPages.coerceAtLeast(1)
+            val safePage = entity.currentPage.coerceAtLeast(0)
+            val effectiveStatus = when {
+                entity.status != BookStatus.NEW -> entity.status
+                safePage > 0 -> if (safeTotal > 1 && safePage >= safeTotal) {
+                    BookStatus.FINISHED
+                } else {
+                    BookStatus.READING
+                }
+
+                else -> BookStatus.NEW
+            }
+            return BackupBook(
+                id = entity.id.takeIf { it > 0L },
+                title = entity.title,
+                author = entity.author,
+                seriesName = entity.seriesName,
+                seriesIndex = entity.seriesIndex,
+                uriString = entity.uriString,
+                fileName = fileName?.takeIf { it.isNotBlank() },
+                format = entity.format,
+                description = entity.description,
+                publishYear = entity.publishYear,
+                genre = entity.genre,
+                status = effectiveStatus,
+                currentChapterIndex = entity.currentChapterIndex.coerceAtLeast(0),
+                currentPage = safePage,
+                totalPages = safeTotal,
+                currentCharOffset = entity.currentCharOffset,
+                lastReadTimestamp = entity.lastReadTimestamp.coerceAtLeast(0L),
+                addedAtLaunchCount = entity.addedAtLaunchCount.coerceAtLeast(0),
+                isLastRead = isLastRead,
+            )
+        }
     }
 }
 
@@ -146,11 +171,19 @@ data class BackupPayload(
     val appSettings: BackupAppSettings,
     val books: List<BackupBook>,
     val customTabs: List<BackupCustomTab>,
+    val lastReadBookId: Long? = null,
 ) {
     companion object {
         const val CURRENT_SCHEMA_VERSION: Int = 1
     }
 }
+
+data class BackupExportSummary(
+    val totalBooksCount: Int,
+    val readingBooksCount: Int,
+    val finishedBooksCount: Int,
+    val customTabsCount: Int,
+)
 
 data class BackupImportSummary(
     val totalBooksInBackup: Int,
@@ -220,12 +253,14 @@ object BackupManager {
                     "currentChapterIndex" to book.currentChapterIndex,
                     "currentPage" to book.currentPage,
                     "totalPages" to book.totalPages,
+                    "progressPercent" to book.progressPercent,
                     "lastReadTimestamp" to book.lastReadTimestamp,
                     "addedAtLaunchCount" to book.addedAtLaunchCount,
                     "isLastRead" to book.isLastRead,
                 ).apply {
                     if (book.id != null) put("id", book.id)
                     if (!book.fileName.isNullOrBlank()) put("fileName", book.fileName)
+                    if (book.currentCharOffset >= 0) put("currentCharOffset", book.currentCharOffset)
                 }
             },
             "customTabs" to payload.customTabs.map { tab ->
@@ -237,7 +272,11 @@ object BackupManager {
                     if (tab.bookIds.isNotEmpty()) put("bookIds", tab.bookIds)
                 }
             },
-        )
+        ).apply {
+            if (payload.lastReadBookId != null && payload.lastReadBookId > 0L) {
+                put("lastReadBookId", payload.lastReadBookId)
+            }
+        }
         return SimpleJsonCodec.stringify(root, prettyIndent = 2)
     }
 
@@ -316,6 +355,8 @@ object BackupManager {
                 currentChapterIndex = item.intOrDefault("currentChapterIndex", 0).coerceAtLeast(0),
                 currentPage = item.intOrDefault("currentPage", 0).coerceAtLeast(0),
                 totalPages = item.intOrDefault("totalPages", 1).coerceAtLeast(1),
+                currentCharOffset = item.intOrNull("currentCharOffset")?.takeIf { it >= 0 }
+                    ?: BookEntity.NO_CHAR_OFFSET,
                 lastReadTimestamp = item.longOrDefault("lastReadTimestamp", 0L).coerceAtLeast(0L),
                 addedAtLaunchCount = item.intOrDefault("addedAtLaunchCount", 0).coerceAtLeast(0),
                 isLastRead = item.booleanOrDefault("isLastRead", false),
@@ -341,15 +382,22 @@ object BackupManager {
             appSettings = appSettings,
             books = booksList,
             customTabs = tabsList,
+            lastReadBookId = root.longOrNull("lastReadBookId")?.takeIf { it > 0L },
         )
     }
 
     fun writeBackupToUri(context: Context, uri: Uri, payload: BackupPayload) {
         val json = serialize(payload)
-        context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+        val outputStream = try {
+            context.contentResolver.openOutputStream(uri, "wt")
+        } catch (_: Exception) {
+            null
+        } ?: context.contentResolver.openOutputStream(uri)
+            ?: throw IllegalStateException("Cannot open output stream for backup URI")
+        outputStream.use { out ->
             out.write(json.toByteArray(Charsets.UTF_8))
             out.flush()
-        } ?: throw IllegalStateException("Cannot open output stream for backup URI")
+        }
     }
 
     fun readBackupFromUri(context: Context, uri: Uri): BackupPayload {
